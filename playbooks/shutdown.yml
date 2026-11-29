@@ -3,7 +3,7 @@
 #
 # Usage, from the Builder:
 #   cd ansible-collection-deevnet.mgmt
-#   ansible-playbook playbooks/shutdown.yml -e confirm_shutdown=yes
+#   ansible-playbook playbooks/shutdown.yml
 #
 # The ordering IS this playbook. Each stage is the next one's dependency, so each
 # must be fully down - verified, not assumed - before the next begins:
@@ -44,34 +44,6 @@
 # There is no matching startup playbook and there does not need to be: once each
 # machine is powered on, its VMs come back on their own (onboot, proxmox_vm).
 
-- name: Confirm intent
-  # The control node itself, not `localhost`. group_vars/all derives ansible_host
-  # from env.interfaces, which the implicit localhost does not have, so a play
-  # targeting localhost dies computing its own connection address before it ever
-  # reaches the assert - aborting for the right outcome but entirely the wrong
-  # reason, and just as fatally when the confirmation IS supplied.
-  hosts: dv00bld001p01
-  gather_facts: false
-  connection: local
-  become: false
-  # Without this the guard below does not guard anything. A failed assert marks
-  # localhost failed, and Ansible carries on into the next play - which targets
-  # different hosts and so is entirely unaffected. any_errors_fatal is what turns
-  # one failed host into an aborted playbook.
-  any_errors_fatal: true
-  tasks:
-    # A playbook that powers off the entire substrate must not be one keystroke of
-    # shell history away from running by accident, and `--check` is no protection
-    # here - a shutdown is not a check-mode-aware operation.
-    - name: Require an explicit confirmation
-      ansible.builtin.assert:
-        that:
-          - confirm_shutdown | default('') == 'yes'
-        fail_msg: >-
-          This powers off every VM and both hypervisors. Re-run with
-          -e confirm_shutdown=yes if that is what you want.
-        success_msg: "Confirmed. Shutting down the substrate."
-
 - name: Stage 1 - shut down every guest on every hypervisor
   hosts: hypervisors
   gather_facts: false
@@ -79,6 +51,14 @@
   # in this play needs SSH to the node.
   connection: local
   become: false
+  # These tasks run on the Builder, so they take the Builder's Python. It is set
+  # here, not discovered: discovery would cache the Builder's interpreter as the
+  # hypervisor's own fact (discovered_interpreter_python), and Stage 2 would then
+  # run its SSH tasks with a path the node does not have. That is how this
+  # playbook once left both hypervisors up: /usr/bin/python3.14 is the Builder's,
+  # and the nodes have 3.13.
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   tasks:
     - name: Enumerate qemu guests on {{ proxmox_node }}
       community.general.proxmox_vm_info:
@@ -218,13 +198,16 @@
     # dies with the box, and a synchronous task would report that as a failure.
     # ignore_unreachable covers a node that is already off, which is a success
     # for our purposes, not an error.
+    #
+    # A failure to launch the command is a real failure and must show as one.
+    # This task once had failed_when: false, which hid a poweroff that never
+    # started; the nodes stayed up and only the wait below noticed.
     - name: Issue poweroff
       ansible.builtin.command:
         cmd: /sbin/shutdown -h now "substrate shutdown"
       async: 1
       poll: 0
       changed_when: true
-      failed_when: false
       ignore_unreachable: true
 
     - name: Wait for {{ inventory_hostname }} to stop answering
@@ -237,6 +220,9 @@
       become: false
 
 - name: Hand over to the operator
+  # The control node itself, not `localhost`. group_vars/all derives ansible_host
+  # from env.interfaces, which the implicit localhost does not have, so a play
+  # targeting localhost dies computing its own connection address.
   hosts: dv00bld001p01
   gather_facts: false
   connection: local
@@ -246,7 +232,7 @@
       ansible.builtin.debug:
         msg:
           - "Every VM and both hypervisors are down."
-          - "If the Pi lab is on: ansible-playbook playbooks/shutdown-pis.yml -e confirm_shutdown=yes"
+          - "If the Pi lab is on: ansible-playbook playbooks/shutdown-pis.yml"
           - "Next, by hand: on the Builder, sudo shutdown -h now."
           - "Then halt the core router from its web interface."
           - "The access switch, AP and edge router need no shutdown: cut their power."

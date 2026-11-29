@@ -3,8 +3,8 @@
 #
 # Usage, from the Builder:
 #   cd ansible-collection-deevnet.mgmt
-#   ansible-playbook playbooks/shutdown-pis.yml -e confirm_shutdown=yes
-#   ansible-playbook playbooks/shutdown-pis.yml -e confirm_shutdown=yes --limit dv02rpi004p01
+#   ansible-playbook playbooks/shutdown-pis.yml
+#   ansible-playbook playbooks/shutdown-pis.yml --limit dv02rpi004p01
 #
 # Separate from shutdown.yml, which stops at the hypervisors: the Pis are
 # bare-metal and depend on nothing the hypervisors run, so they are shut down
@@ -14,27 +14,6 @@
 #
 # A Pi that is already off, or not answering, is skipped rather than failed.
 # Powering one back on is its power supply.
-
-- name: Confirm intent
-  # The control node itself, not `localhost`: group_vars/all derives ansible_host
-  # from env.interfaces, which the implicit localhost does not have (see
-  # shutdown.yml).
-  hosts: dv00bld001p01
-  gather_facts: false
-  connection: local
-  become: false
-  # A failed assert on this host alone would not stop the next play, which
-  # targets other hosts; this makes it abort the playbook.
-  any_errors_fatal: true
-  tasks:
-    - name: Require an explicit confirmation
-      ansible.builtin.assert:
-        that:
-          - confirm_shutdown | default('') == 'yes'
-        fail_msg: >-
-          This powers off the Pi lab ({{ groups['pis'] | default([]) | join(', ') }}).
-          Re-run with -e confirm_shutdown=yes if that is what you want.
-        success_msg: "Confirmed. Shutting down the Pi lab."
 
 - name: Power off the Pis
   hosts: pis
