@@ -8,7 +8,7 @@
 # with, and every key OpenBao uses, which it imports (ADR-0042 §4).
 
 openbao_image_name: "quay.io/openbao/openbao"
-openbao_image_tag: "2.6.2"
+openbao_image_tag: "2.7.3"
 openbao_tarball: "openbao/openbao-{{ openbao_image_tag }}.tar"
 openbao_container_name: openbao
 
@@ -211,7 +211,7 @@ openbao_tenant_service_cel_program:
     # The certificate the classic role gave: names from the request and nothing from
     # the CSR but its key, a year, server use only. KeyUsage is copied into
     # Go's bitmask as a number, so 5 is digital signature (1) and key
-    # encipherment (4), whatever the enum's names say (OpenBao 2.6.2).
+    # encipherment (4), whatever the enum's names say (OpenBao 2.6.2 and 2.7.3).
     - name: cert
       expression: >-
         CertTemplate{
