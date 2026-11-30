@@ -17,13 +17,13 @@
 # kept because it is what was deployed and verified, and because "bound to
 # 127.0.0.1" then means the host's loopback rather than a publish rule.
 
-victorialogs_version: "v1.52.0"
+victorialogs_version: "v1.55.0"
 victorialogs_image: "docker.io/victoriametrics/victoria-logs:{{ victorialogs_version }}"
 victorialogs_tarball: "victoria-logs/victoria-logs-{{ victorialogs_version }}.tar"
 victorialogs_container_name: victorialogs
 
 # vmauth ships on the VictoriaMetrics release line, not VictoriaLogs'.
-victorialogs_vmauth_version: "v1.152.0"
+victorialogs_vmauth_version: "v1.156.0"
 victorialogs_vmauth_image: "docker.io/victoriametrics/vmauth:{{ victorialogs_vmauth_version }}"
 victorialogs_vmauth_tarball: "vmauth/vmauth-{{ victorialogs_vmauth_version }}.tar"
 victorialogs_vmauth_container_name: vmauth
