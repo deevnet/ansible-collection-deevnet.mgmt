@@ -55,6 +55,46 @@
     state: absent
   become: true
 
+# The push below deletes what the Builder's tree lacks, so a tree that lost a
+# whole folder (a repaved Builder, an unstaged build) would take it off the site
+# and report success (CHG-0106: provider/, scripts/, pi/, vm/ and iso/ were
+# missing). Within a folder a removal still flows through; a top-level folder
+# goes only when tenant_downloads_retired names it.
+- name: List what the site serves at its top level
+  ansible.builtin.find:
+    paths: "{{ tenant_downloads_content_dir }}"
+    file_type: any
+    recurse: false
+    hidden: true
+  register: tenant_downloads_served
+  become: true
+
+- name: List what the Builder's tree holds at its top level
+  ansible.builtin.find:
+    paths: "{{ tenant_downloads_source }}"
+    file_type: any
+    recurse: false
+    hidden: true
+  register: tenant_downloads_staged
+  delegate_to: localhost
+  become: false
+
+- name: Refuse a push that would take a top-level folder off the site
+  vars:
+    _served: "{{ tenant_downloads_served.files | map(attribute='path') | map('basename') | list }}"
+    _staged: "{{ tenant_downloads_staged.files | map(attribute='path') | map('basename') | list }}"
+    _lost: "{{ _served | difference(_staged) | difference(tenant_downloads_retired) | sort }}"
+  ansible.builtin.assert:
+    that: _lost | length == 0
+    fail_msg: >-
+      The site serves {{ _lost | join(', ') }}, which {{ tenant_downloads_source }}
+      on the control node does not hold, and the push would delete
+      {{ 'it' if _lost | length == 1 else 'them' }}. Stage
+      {{ 'it' if _lost | length == 1 else 'them' }} again, or, to retire
+      {{ 'it' if _lost | length == 1 else 'them' }} on purpose, name
+      {{ 'it' if _lost | length == 1 else 'them' }} in tenant_downloads_retired.
+    quiet: true
+
 # Mirrors the Builder's tree exactly: a file removed there is removed here, so
 # nothing stale stays downloadable. Root-owned and world-readable; the
 # container mounts it read-only.
@@ -67,6 +107,7 @@
     rsync_opts:
       - "--chmod=D0755,F0644"
       - "--chown=root:root"
+      - "--bwlimit={{ tenant_downloads_bwlimit }}"
   become: true
 
 # Each root on its own, under its own name, for tenants to fetch: during a

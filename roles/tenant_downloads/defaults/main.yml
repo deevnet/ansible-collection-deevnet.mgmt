@@ -24,6 +24,15 @@ tenant_downloads_local_url: "http://{{ tenant_downloads_listen_address }}:{{ ten
 tenant_downloads_source: /srv/deevnet-http/tenant/
 tenant_downloads_root: /srv/tenant-downloads
 tenant_downloads_content_dir: "{{ tenant_downloads_root }}/content"
+# Top-level folders of the served tree that may leave the site because the
+# Builder's tree no longer holds them. Empty: the push refuses to take any
+# top-level folder off the site (CHG-0106). Name one here to retire it.
+tenant_downloads_retired: []
+# The push crosses the core router (Management to Platform), whose NIC has
+# hung under sustained bulk transfers (INC-0004, INC-0005, and an unthrottled
+# copy of this tree on 2026-12-01, CHG-0106). rsync's --bwlimit: 10m is
+# 10 MiB/s, about 80 Mbit/s, under which 7 GB crossed cleanly.
+tenant_downloads_bwlimit: 10m
 tenant_downloads_conf_dir: "{{ tenant_downloads_root }}/conf.d"
 tenant_downloads_roots_dir: "{{ tenant_downloads_root }}/roots"
 # Where this server's own certificate and key were before CHG-0046, with the
