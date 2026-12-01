@@ -108,6 +108,14 @@ victorialogs_firewalld_zone: public
 victorialogs_users_dir: "{{ victorialogs_etc_dir }}/users.d"
 victorialogs_base_file: "{{ victorialogs_etc_dir }}/base.json"
 
+# The cap on each tenant's ingest user: vmauth's max_concurrent_requests
+# (ADR-0022 §6, ADR-0023 §6). It covers the tenant's log and metrics writes
+# together. A request over it queues for vmauth's -maxQueueDuration (10s) and
+# is then answered 429, so one tenant shipping hard is slowed and the others
+# are not. 0 renders no cap, leaving vmauth's per-user default of 100. Needs
+# deevnet-log-user v0.31.0; an older writer refuses a base file that sets it.
+victorialogs_vmauth_ingest_max_concurrent_requests: 8
+
 # The rendered file lives in a directory of its OWN, and the container mounts
 # that DIRECTORY rather than the file.
 #
@@ -139,7 +147,7 @@ victorialogs_writer_purge_timeout: 120
 victorialogs_writer_binary_store: /srv/deevnet-http/binaries/deevnet-log-user
 # Pinned to the file -latest pointed at when pinned; staging a new one does not
 # change what is deployed until this does.
-victorialogs_writer_binary: deevnet-log-user-v0.25.0
+victorialogs_writer_binary: deevnet-log-user-v0.31.0
 
 # The API's public key, and the address it may use it from. Empty means the
 # capability does not exist: nothing can ask this host to write a user.
