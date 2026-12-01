@@ -10,10 +10,16 @@
 #                         and check it against its own manifest (SOURCE=dry-run
 #                         reads the dry run's archive instead of the drive's)
 #
-#   make backup-restore CONFIRM=<host> [ARCHIVE=<name>]
+#   make backup-restore CONFIRM=<host> [ARCHIVE=<name>] [ONLY=database|state]
 #                         restore the newest archive (or the named one) into a
 #                         host whose registry and bucket are empty; then
-#                         make reconcile NAME=--all
+#                         make reconcile NAME=--all. ONLY= restores one half,
+#                         and needs only that half empty: the database and the
+#                         bucket are on different VMs (CHG-0068), and losing
+#                         one leaves the other full and current
+#
+# A rehearsal restores into a scratch database and bucket, never the live ones:
+# -e backup_restore_config=<a copy of backup.conf on the host naming them>.
 #
 # backup-verify and backup-restore are the only things here that read the private key. It is held in
 # memory on the host for the length of the check and removed whatever happens.
@@ -25,6 +31,8 @@
   vars:
     backup_action: status
     backup_verify_source: drive
+    backup_restore_only: ""
+    backup_restore_config: ""
   tasks:
     - name: Load the backup role's defaults
       ansible.builtin.include_role:
@@ -38,6 +46,7 @@
         that:
           - backup_action in ['status', 'run', 'dry-run', 'verify', 'restore']
           - backup_verify_source in ['drive', 'dry-run']
+          - backup_restore_only in ['', 'database', 'state']
 
     - name: Run the backup job
       ansible.builtin.command:
@@ -58,8 +67,9 @@
       ansible.builtin.assert:
         that: backup_restore_confirm | default('') == inventory_hostname
         fail_msg: >-
-          A restore replaces this host's registry and state bucket. Pass
-          CONFIRM={{ inventory_hostname }} to go ahead.
+          A restore replaces {{ {'': "this host's registry and the state bucket",
+          'database': "this host's registry", 'state': 'the state bucket'}[backup_restore_only] }}.
+          Pass CONFIRM={{ inventory_hostname }} to go ahead.
       when: backup_action == 'restore'
 
     - name: Read an archive back, or restore it
@@ -97,9 +107,13 @@
           changed_when: false
           when: backup_action == 'verify'
 
-        - name: Restore the archive into the empty registry and bucket
+        - name: Restore the archive into the empty registry, bucket, or both
           ansible.builtin.command:
-            cmd: "{{ backup_restore_script }} {{ backup_verify_dir.path }}/identity {{ backup_restore_archive | default('') }}"
+            cmd: >-
+              {{ backup_restore_script }}
+              {{ ('--only ' ~ backup_restore_only) if backup_restore_only else '' }}
+              {{ backup_verify_dir.path }}/identity {{ backup_restore_archive | default('') }}
+          environment: "{{ {'DEEVNET_BACKUP_CONFIG': backup_restore_config} if backup_restore_config else {} }}"
           register: backup_restore
           changed_when: true
           when: backup_action == 'restore'
