@@ -91,8 +91,9 @@ help:
 "  backup-verify [SOURCE=drive|dry-run]" \
 "      Decrypt the newest archive with the key from the vault and check it against its manifest" \
 "" \
-"  backup-restore CONFIRM=<host> [ARCHIVE=<name>]" \
-"      Restore the newest (or named) archive into a rebuilt host whose registry and bucket are empty" \
+"  backup-restore CONFIRM=<host> [ARCHIVE=<name>] [ONLY=database|state]" \
+"      Restore the newest (or named) archive into a rebuilt host whose registry and bucket are empty;" \
+"      ONLY= restores one of the two and needs only that one empty" \
 "" \
 "  backup-drive SERIAL=<serial>" \
 "      ERASE the USB drive with that serial and make it a backup drive (asks for the serial again)" \
@@ -251,10 +252,12 @@ backup-verify: install-dev
 	@$(BACKUP_PLAY) -e backup_action=verify -e backup_verify_source=$(or $(SOURCE),drive)
 
 # Into a host its roles have just rebuilt; refuses a registry or bucket that is
-# not empty. Followed by: make reconcile NAME=--all
+# not empty. ONLY=database or ONLY=state restores one half and leaves the other.
+# Followed by: make reconcile NAME=--all
 backup-restore: install-dev
 	@$(BACKUP_PLAY) -e backup_action=restore -e backup_restore_confirm=$(CONFIRM) \
-	  $(if $(ARCHIVE),-e backup_restore_archive=$(ARCHIVE),)
+	  $(if $(ARCHIVE),-e backup_restore_archive=$(ARCHIVE),) \
+	  $(if $(ONLY),-e backup_restore_only=$(ONLY),)
 
 # Erases the drive named by SERIAL and makes it a backup drive; asks for the
 # serial to be typed back.
