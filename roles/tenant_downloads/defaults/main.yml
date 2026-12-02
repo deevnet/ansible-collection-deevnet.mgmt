@@ -11,8 +11,8 @@
 # `make stage`, the image factory's `make pi-backend-publish`) and this role
 # pushes it here, because domain VMs cannot reach the Builder.
 
-tenant_downloads_image: "docker.io/library/nginx:1.29.1-alpine"
-tenant_downloads_tarball: "nginx/nginx-1.29.1-alpine.tar"
+tenant_downloads_image: "docker.io/library/nginx:1.30.8-alpine"
+tenant_downloads_tarball: "nginx/nginx-1.30.8-alpine.tar"
 tenant_downloads_container_name: tenant-downloads
 
 # LOOPBACK ONLY, plain HTTP. The service proxy is the only thing that reaches it.

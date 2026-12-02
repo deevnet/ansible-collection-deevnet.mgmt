@@ -13,8 +13,8 @@
 # (ADR-0020 §5), and Authorization reaches it untouched.
 
 # The same image the tenant downloads use; one nginx to patch.
-service_proxy_image: "docker.io/library/nginx:1.29.1-alpine"
-service_proxy_tarball: "nginx/nginx-1.29.1-alpine.tar"
+service_proxy_image: "docker.io/library/nginx:1.30.8-alpine"
+service_proxy_tarball: "nginx/nginx-1.30.8-alpine.tar"
 service_proxy_container_name: service-proxy
 
 # Configuration and the key only: the proxy has no data, so nothing here is on
