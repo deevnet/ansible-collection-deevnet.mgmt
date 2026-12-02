@@ -340,6 +340,64 @@ def compare(items, catalog, pins):
     return rows
 
 
+API_PREFIX = "Deevnet API"   # tenants' device reservations, the Deevnet API's own (ADR-0035)
+
+
+def mac_of(name):
+    """A boot file's MAC, in any of the case and separator variants bootstrap writes."""
+    tail = name.rsplit("grub.cfg-", 1)[-1]
+    return tail.replace("-", ":").upper()
+
+
+def network_drift(n):
+    """What the router and the TFTP root hold that inventory does not declare.
+
+    undeclared: carries the automation's prefix, but no inventory host declares
+    it (a host that left inventory); the role removes it only when asked.
+    hand-made: carries no prefix the site writes, so no automation reconciles it.
+    Tenants' reservations (the Deevnet API's) are the API's to reconcile, and
+    are counted, never listed.
+    """
+    if not n:
+        return {"status": "not read: an older discovery playbook", "rows": [], "counts": {}}
+    rows = []
+    if n.get("status") == "ok":
+        dhcp_p, dns_p, domain = n["dhcp_prefix"], n["dns_prefix"], n["dns_domain"]
+        declared = set(n.get("declared_macs", [])) | set(n.get("withdrawn_macs", []))
+        api = 0
+        for r in n.get("reservations", []):
+            desc = r.get("description") or ""
+            what = f"{r.get('hostname', '')} {r.get('hw_address', '')} -> {r.get('ip_address', '')}".strip()
+            if desc.startswith(API_PREFIX):
+                api += 1
+            elif not desc.startswith(dhcp_p):
+                rows.append({"kind": "DHCP reservation", "status": "hand-made", "entry": what, "description": desc})
+            elif (r.get("hw_address") or "").upper() not in declared:
+                rows.append({"kind": "DHCP reservation", "status": "undeclared", "entry": what, "description": desc})
+        for kind, key, names in (("DNS override", "overrides", set(n.get("declared_hosts", []))),
+                                 ("DNS alias", "aliases", set(n.get("declared_aliases", [])))):
+            for r in n.get(key, []):
+                desc = r.get("description") or ""
+                fqdn = f"{r.get('hostname', '')}.{r.get('domain', '')}"
+                what = fqdn + (f" -> {r['server']}" if r.get("server") else "")
+                if not desc.startswith(dns_p):
+                    rows.append({"kind": kind, "status": "hand-made", "entry": what, "description": desc})
+                elif r.get("domain") == domain and r.get("hostname") not in names:
+                    rows.append({"kind": kind, "status": "undeclared", "entry": what, "description": desc})
+        held = {"DHCP reservations": len(n.get("reservations", [])), "tenant reservations": api,
+                "DNS overrides": len(n.get("overrides", [])), "DNS aliases": len(n.get("aliases", []))}
+    else:
+        held = {}
+    boot = n.get("boot") or {}
+    boot_macs = set(boot.get("declared_macs", []))
+    for f in boot.get("files", []):
+        if mac_of(f) not in boot_macs:
+            rows.append({"kind": "boot file", "status": "undeclared",
+                         "entry": f"{boot.get('tftp_root', '')}/{f}", "description": ""})
+    held["boot files"] = len(boot.get("files", []))
+    return {"status": n.get("status", "not read"), "rows": rows, "counts": held}
+
+
 def esc(s):
     return str(s).replace("|", "\\|").replace("\n", " ")
 
@@ -402,7 +460,9 @@ def main():
             counts[r["status"]] = counts.get(r["status"], 0) + 1
     drift = sum(1 for rows in hosts.values() for r in rows if r["pin_status"] == "DRIFT")
 
+    network = network_drift(raw.get("network"))
     report = {"date": date, "counts": counts, "pin_drift": drift, "unreachable": unreachable,
+              "network_drift": network,
               "hosts": hosts, "unobserved_catalog_rows": [
                   {"table": t, "item": n, "catalog": v} for t, n, v in unobserved]}
     with open(a.json, "w", encoding="utf-8") as f:
@@ -411,7 +471,8 @@ def main():
     order = {"MISMATCH": 0, "not read": 1, "not recorded in catalog": 2, "not in catalog": 3}
     md = [f"# Discovery report {date}", ""]
     md.append(f"Read {len(hosts)} systems; {len(unreachable)} did not answer. "
-              + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())) + f"; {drift} pin drift.")
+              + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())) + f"; {drift} pin drift; "
+              + f"{len(network['rows'])} network drift.")
     md += ["", "## Findings", ""]
     if findings:
         md += ["| Host | Table | Item | Observed | Catalog | Pin | Status |", "|---|---|---|---|---|---|---|"]
@@ -423,6 +484,22 @@ def main():
         md.append("None: every item read matches the catalog and its pin.")
     md += ["", "## Did not answer", ""]
     md += [f"- {h}: {s}" for h, s in sorted(unreachable.items())] or ["Every system answered."]
+    md += ["", "## Network drift", ""]
+    if network["status"] != "ok":
+        md.append(f"Router not read: {esc(network['status'])}. Boot files only, below.")
+        md.append("")
+    md.append("Held: " + ", ".join(f"{v} {k}" for k, v in network["counts"].items()) + ". "
+              "*Undeclared* is the automation's own entry for a host inventory no longer declares; "
+              "`make dhcp` or `make dns` removes it only with `-e dhcp_delete_unmanaged=true` or "
+              "`-e dns_delete_unmanaged=true`, and a boot file is removed by hand. *Hand-made* is "
+              "nothing's to reconcile: declare it in inventory, or remove it in the router's UI.")
+    md.append("")
+    if network["rows"]:
+        md += ["| Kind | Status | Entry | Description |", "|---|---|---|---|"]
+        for r in sorted(network["rows"], key=lambda r: (r["status"], r["kind"], r["entry"])):
+            md.append(f"| {r['kind']} | {r['status']} | {esc(r['entry'])} | {esc(r['description'])} |")
+    else:
+        md.append("None: everything held is declared.")
     md += ["", "## Catalog rows nothing reported", ""]
     md += [f"- {t}: {esc(n)} ({esc(v)})" for t, n, v in unobserved] or ["None."]
     md += ["", "## Everything read", ""]

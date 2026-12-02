@@ -14,6 +14,10 @@
 #   YYYY-MM-DD.json       the comparison, for whatever reads it next
 #   YYYY-MM-DD.md         the comparison, to read
 #
+# It also reports network drift: DHCP reservations, DNS records and boot files
+# that no inventory host declares, and any made by hand (the router play and
+# the Network drift section of the report).
+#
 # A system that does not answer is reported as such, never skipped silently.
 #
 # Needs the vault (the router's API key, the switch's CLI login, the Omada Open
@@ -57,6 +61,71 @@
                       else 'failed: HTTP ' ~ (_discovery_out.status | default('none')) ~ ' ' ~ (_discovery_out.msg | default('')) }}"
           outputs:
             info: "{{ _discovery_out.json | default({}) }}"
+
+    # --- Network drift (Declarative Reconciliation) ---
+    # What the router's DHCP and DNS hold beside what inventory declares, so a
+    # leftover from a host that left inventory, or an entry made by hand, is
+    # reported here rather than found months later. Read-only: deleting stays
+    # opt-in, per run, in deevnet.net's opnsense_dhcp and opnsense_dns
+    # (dhcp_delete_unmanaged, dns_delete_unmanaged).
+    #
+    # "Declared" is what those roles would write: their own gather files, from
+    # the deevnet.net installed for this user, so the two cannot disagree. Both
+    # are set_fact only, and talk to nothing.
+    - name: What inventory declares to DHCP
+      ansible.builtin.include_role:
+        name: deevnet.net.opnsense_dhcp
+        tasks_from: gather_hosts.yml
+        # Its defaults (the description prefix, the domain) for the facts below.
+        public: true
+
+    - name: What inventory declares to DNS
+      ansible.builtin.include_role:
+        name: deevnet.net.opnsense_dns
+        tasks_from: gather_hosts.yml
+        # Its defaults (the description prefix, the domain) for the facts below.
+        public: true
+
+    # opnsense-api: documented POST kea/dhcpv4/search_reservation,
+    # unbound/settings/search_host_override and search_host_alias (the
+    # bootgrid search every opnsense_* role reads). rowCount -1 is every row.
+    - name: Read the router's DHCP reservations and DNS records
+      ansible.builtin.uri:
+        url: "{{ opnsense_api_url }}/{{ item }}"
+        method: POST
+        body_format: json
+        body: { current: 1, rowCount: -1, searchPhrase: "" }
+        user: "{{ opnsense_api_key }}"
+        password: "{{ opnsense_api_secret }}"
+        force_basic_auth: true
+        validate_certs: "{{ opnsense_validate_certs }}"
+        return_content: true
+      delegate_to: localhost
+      failed_when: false
+      loop:
+        - kea/dhcpv4/search_reservation
+        - unbound/settings/search_host_override
+        - unbound/settings/search_host_alias
+      register: _discovery_network
+
+    - name: Keep what the router holds, and what inventory declares
+      ansible.builtin.set_fact:
+        discovery_network:
+          status: "{{ 'ok' if _discovery_network.results | rejectattr('status', 'defined') | list | length == 0
+                         and _discovery_network.results | map(attribute='status') | unique == [200]
+                      else 'failed: ' ~ (_discovery_network.results
+                           | rejectattr('status', 'equalto', 200)
+                           | map(attribute='item') | join(', ')) ~ ' did not answer' }}"
+          dhcp_prefix: "{{ dhcp_description_prefix }}"
+          dns_prefix: "{{ dns_description_prefix }}"
+          dns_domain: "{{ dns_domain }}"
+          declared_macs: "{{ dhcp_reservations_to_add | map(attribute='mac') | map('upper') | list }}"
+          withdrawn_macs: "{{ dhcp_macs_to_remove | default([]) | map('upper') | list }}"
+          declared_hosts: "{{ dns_host_records | map(attribute='hostname') | list }}"
+          declared_aliases: "{{ dns_cname_records | map(attribute='name') | list }}"
+          reservations: "{{ (_discovery_network.results[0].json | default({})).rows | default([]) }}"
+          overrides: "{{ (_discovery_network.results[1].json | default({})).rows | default([]) }}"
+          aliases: "{{ (_discovery_network.results[2].json | default({})).rows | default([]) }}"
 
 - name: Discovery | hypervisors
   hosts: hypervisors
@@ -230,6 +299,18 @@
                          | map(attribute='json') | map(attribute='result') | map(attribute='data')
                          | flatten | list }}"
 
+# The boot entries bootstrap renders files for. Read on the bootstrap node, in
+# its own scope: each entry's MAC is a hostvars reference, which does not
+# resolve when the list is read through another host's hostvars. set_fact only:
+# nothing connects.
+- name: Discovery | boot entries
+  hosts: bootstrap_nodes[0]
+  gather_facts: false
+  tasks:
+    - name: Keep the MACs bootstrap renders boot files for
+      ansible.builtin.set_fact:
+        discovery_boot_macs: "{{ bootstrap_grub_mac_configs | default([]) | map(attribute='mac') | map('upper') | list }}"
+
 - name: Discovery | the report
   hosts: localhost
   connection: local
@@ -240,6 +321,7 @@
     ansible_host: 127.0.0.1
     discovery_dir: /srv/discovery
     discovery_date: "{{ now().strftime('%Y-%m-%d') }}"
+    discovery_tftp_root: /srv/tftp
     discovery_catalog: "{{ playbook_dir }}/../../deevnet-docs/data/software_catalog.yaml"
     discovery_targets: "{{ (groups['all'] | intersect(['dv02cor002p01']))
                            + groups['hypervisors'] + groups['management_plane']
@@ -298,10 +380,31 @@
                               | default({'kind': 'none', 'status': 'not run: the host left the play'})}) }}"
       loop: "{{ groups['network_controllers'] }}"
 
+    # The boot files bootstrap renders, against the entries it renders them
+    # for (bootstrap_grub_mac_configs). Only this Builder's TFTP root: each
+    # bootstrap node serves its own.
+    - name: Find the MAC-specific boot files in the TFTP root
+      ansible.builtin.find:
+        paths: ["{{ discovery_tftp_root }}", "{{ discovery_tftp_root }}/grub"]
+        patterns: "grub.cfg-*"
+        file_type: file
+      register: _discovery_boot_files
+
+    - name: Add the network drift, as read
+      ansible.builtin.set_fact:
+        _discovery_network: "{{ hostvars['dv02cor002p01'].discovery_network
+                               | default({'status': 'not run: the router left the play'})
+                               | combine({'boot': {
+                                   'tftp_root': discovery_tftp_root,
+                                   'declared_macs': hostvars[groups['bootstrap_nodes'] | first].discovery_boot_macs | default([]),
+                                   'files': _discovery_boot_files.files | map(attribute='path')
+                                            | map('relpath', discovery_tftp_root) | sort }}) }}"
+
     - name: Write what was said, as it was said
       ansible.builtin.copy:
         dest: "{{ discovery_dir }}/{{ discovery_date }}-raw.json"
         content: "{{ {'date': discovery_date, 'hosts': _discovery_hosts,
+                      'network': _discovery_network,
                       'image_items': discovery_image_items,
                       'omada_models': discovery_omada_models} | to_nice_json }}"
         mode: "0640"
