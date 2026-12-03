@@ -390,12 +390,23 @@ def network_drift(n):
         held = {}
     boot = n.get("boot") or {}
     boot_macs = set(boot.get("declared_macs", []))
-    for f in boot.get("files", []):
-        if mac_of(f) not in boot_macs:
-            rows.append({"kind": "boot file", "status": "undeclared",
-                         "entry": f"{boot.get('tftp_root', '')}/{f}", "description": ""})
-    held["boot files"] = len(boot.get("files", []))
-    return {"status": n.get("status", "not read"), "rows": rows, "counts": held}
+    # Every bootstrap node's TFTP root; a report from before 2026-12-03 read one.
+    nodes = boot.get("nodes") or ({"": {"status": "ok", "tftp_root": boot.get("tftp_root", ""),
+                                         "files": boot.get("files", [])}} if "files" in boot else {})
+    unread, files = {}, 0
+    for node, b in sorted(nodes.items()):
+        if b.get("status") != "ok":
+            unread[node] = b.get("status") or "no answer"
+            continue
+        files += len(b.get("files", []))
+        where = f"{node}:" if node else ""
+        for f in b.get("files", []):
+            if mac_of(f) not in boot_macs:
+                rows.append({"kind": "boot file", "status": "undeclared",
+                             "entry": f"{where}{b.get('tftp_root', '')}/{f}", "description": ""})
+    held["boot files"] = files
+    return {"status": n.get("status", "not read"), "rows": rows, "counts": held,
+            "boot_unread": unread}
 
 
 def esc(s):
@@ -487,6 +498,9 @@ def main():
     md += ["", "## Network drift", ""]
     if network["status"] != "ok":
         md.append(f"Router not read: {esc(network['status'])}. Boot files only, below.")
+        md.append("")
+    for node, why in network.get("boot_unread", {}).items():
+        md.append(f"Boot files not read on {node}: {esc(why)}.")
         md.append("")
     md.append("Held: " + ", ".join(f"{v} {k}" for k, v in network["counts"].items()) + ". "
               "*Undeclared* is the automation's own entry for a host inventory no longer declares; "
