@@ -145,11 +145,14 @@
       ignore_unreachable: true
       register: _discovery_out
 
+    # The catalog table a hypervisor is compared with: the host's own
+    # discovery_catalog_table if it names one (the test-bench hypervisors have
+    # their own), else by its role.
     - name: Keep what the hypervisor said
       ansible.builtin.set_fact:
         discovery_raw:
           kind: hypervisor
-          table: "{{ 'tenant-hypervisor' if 'tenant_hypervisors' in group_names else 'management-hypervisor' }}"
+          table: "{{ discovery_catalog_table | default('tenant-hypervisor' if 'tenant_hypervisors' in group_names else 'management-hypervisor') }}"
           status: "{{ 'unreachable' if (_discovery_out.unreachable | default(false))
                       else ('ok' if (_discovery_out.stdout | default('')) is search('pve-manager')
                       else 'failed: ' ~ (_discovery_out.msg | default(_discovery_out.stderr | default('no output')))) }}"
