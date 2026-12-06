@@ -18,10 +18,20 @@
 # that no inventory host declares, and any made by hand (the router play and
 # the Network drift section of the report).
 #
+# And it reads the hardware (Hardware Lifecycle v2, ADR-0056): each physical
+# host's board and every drive's SMART data, written as deevnet-docs'
+# data/hardware_observed.yaml to discovery_dir as YYYY-MM-DD-hardware.yaml.
+# When something that matters changed (a drive new, missing, moved or due on
+# its wear, or a month since the last values), it opens a pull request against
+# deevnet-docs with the operator's gh login. Serial numbers are read only to
+# name each drive by a keyed hash, and are written nowhere.
+#   make discover                                  reads, and may open a PR
+#   ansible-playbook ... -e discovery_hardware_pr=false   reads, opens nothing
+#
 # A system that does not answer is reported as such, never skipped silently.
 #
 # Needs the vault (the router's API key, the switch's CLI login, the Omada Open
-# API client), and
+# API client, the hardware ID key vault_hardware_id_key), gh logged in, and
 # deevnet.net installed at the user level for the switch's CLI plugin.
 #
 # API markers (ADR-0009). On a controller upgrade:  grep -rn "omada-api:"
@@ -335,6 +345,53 @@
           files: "{{ _discovery_boot_find.files | default([]) | map(attribute='path')
                      | map('relpath', discovery_tftp_root) | sort }}"
 
+- name: Discovery | hardware
+  hosts: hypervisors:pis:oob_management
+  gather_facts: false
+  tasks:
+    # Hardware Lifecycle v2 (ADR-0056). The board, and every drive's SMART data
+    # as JSON. smartctl's answer holds the drive's serial number, which is
+    # needed only to name the drive: no_log keeps it out of Ansible's output,
+    # it is never put in the -raw.json, and scripts/hardware-observed.py keeps
+    # only its keyed hash. A Pi's microSD card reports no SMART and is skipped.
+    - name: Read the board and every drive's SMART data
+      ansible.builtin.shell: |
+        echo '### board'
+        if [ -r /proc/device-tree/model ] && grep -q 'Raspberry Pi' /proc/device-tree/model; then
+          echo "vendor=Raspberry Pi"
+          echo "model=$(tr -d '\0' < /proc/device-tree/model)"
+          echo "revision=$(awk '/^Revision/ {print $3}' /proc/cpuinfo)"
+          exit 0
+        else
+          echo "vendor=$(dmidecode -s system-manufacturer 2>/dev/null)"
+          echo "model=$(dmidecode -s system-product-name 2>/dev/null)"
+          echo "board=$(dmidecode -s baseboard-product-name 2>/dev/null)"
+          echo "revision=$(dmidecode -s baseboard-version 2>/dev/null)"
+          echo "bios_date=$(dmidecode -s bios-release-date 2>/dev/null)"
+        fi
+        if ! command -v smartctl >/dev/null 2>&1; then echo '### nosmart'; exit 0; fi
+        for d in $(lsblk -dno NAME,TYPE | awk '$2 == "disk" {print $1}' | grep -v -E '^(zram|loop|mmcblk|dm-|rbd)'); do
+          echo "### disk /dev/$d"
+          smartctl -j -a "/dev/$d"
+          echo
+        done
+        exit 0
+      become: true
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+      no_log: true
+      register: _discovery_hw
+
+    - name: Keep what the host said, for the hardware report only
+      ansible.builtin.set_fact:
+        discovery_hardware:
+          status: "{{ 'unreachable' if (_discovery_hw.unreachable | default(false))
+                      else ('ok' if (_discovery_hw.stdout | default('')) is search('### board')
+                      else 'failed: ' ~ (_discovery_hw.msg | default('no output'))) }}"
+          stdout: "{{ _discovery_hw.stdout | default('') }}"
+      no_log: true
+
 - name: Discovery | the report
   hosts: localhost
   connection: local
@@ -448,3 +505,37 @@
     - name: Where the report is
       ansible.builtin.debug:
         msg: "{{ _discovery_report.stdout }}"
+
+    # Hardware (ADR-0056): data/hardware_observed.yaml's content, and a pull
+    # request against deevnet-docs when something that matters changed.
+    # -e discovery_hardware_pr=false writes the file and opens nothing.
+    - name: Read the hardware into the register's discovered data
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -I
+          - "{{ playbook_dir }}/../scripts/hardware-observed.py"
+          - --date
+          - "{{ discovery_date }}"
+          - --site
+          - "{{ deevnet_substrate }}"
+          - --out
+          - "{{ discovery_dir }}/{{ discovery_date }}-hardware.yaml"
+          - --docs
+          - "{{ playbook_dir }}/../../deevnet-docs"
+          - "{{ '--pr' if discovery_hardware_pr | default(true) | bool else '--no-pr' }}"
+        stdin: "{{ {'hosts': _discovery_hw_hosts} | to_json }}"
+      environment:
+        HWID_KEY: "{{ vault_hardware_id_key }}"
+      vars:
+        _discovery_hw_targets: "{{ groups['hypervisors'] + groups['pis'] + groups['oob_management'] }}"
+        _discovery_hw_hosts: "{{ dict(_discovery_hw_targets | zip(_discovery_hw_targets
+                                 | map('extract', hostvars, 'discovery_hardware')
+                                 | map('default', {'status': 'not run: the host left the play'}))) }}"
+      changed_when: true
+      no_log: true
+      register: _discovery_hardware_report
+
+    - name: What the hardware report did
+      ansible.builtin.debug:
+        msg: "{{ _discovery_hardware_report.stdout_lines | default([]) + _discovery_hardware_report.stderr_lines | default([]) }}"
