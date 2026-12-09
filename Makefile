@@ -1,5 +1,5 @@
 .PHONY: help default deps deps-force build check install-dev install-user rebuild apply list \
-        vm-identity vm-identity-assign vm-profile admit unadmit remove-tenant purge-tenant-state rotate-wifi-key reissue-state-secret reconcile \
+        vm-identity vm-identity-assign vm-profile admit unadmit bundle-copy bundle-clear remove-tenant purge-tenant-state rotate-wifi-key reissue-state-secret reconcile \
         backup-status backup-now backup-dry-run backup-verify backup-restore backup-drive discover \
         bao-status bao-open bao-close bao-seal-migrate bao-rotate-shares \
         publish clean-deps clean-project deep-clean all
@@ -60,6 +60,13 @@ help:
 "" \
 "  admit NAME=<name> [MAC=AA-BB-CC-00-11-22]" \
 "      Admit a tenant name: writes the handover details to ~/<name>-admission.txt (0600)" \
+"      and the tenant's setup bundle to ~/<name>-setup-bundle.zip (0600)" \
+"" \
+"  bundle-copy NAME=<name> [DEV=sdb] [YES=1]" \
+"      Copy ~/<name>-setup-bundle.zip onto the FAT card or stick plugged in here; never formats" \
+"" \
+"  bundle-clear [DEV=sdb] [YES=1]" \
+"      Delete every setup bundle from a returned card or stick" \
 "" \
 "  reconcile NAME=<name>|--all" \
 "      Re-ensure tenants through the API (repairs what it owns, Grafana data sources included)" \
@@ -205,6 +212,14 @@ admit:
 
 unadmit:
 	@./scripts/tenant-admission.sh unadmit "$(NAME)"
+
+# A tenant's setup bundle onto a card or stick plugged into this machine, and
+# off one that came back (runbook: Tenant Admission). See scripts/tenant-bundle.sh.
+bundle-copy:
+	@./scripts/tenant-bundle.sh copy "$(NAME)" $(DEV)
+
+bundle-clear:
+	@./scripts/tenant-bundle.sh clear $(DEV)
 
 # Re-ensure a tenant (or every tenant: NAME=--all) through the API, e.g. after
 # the CA its Grafana data sources carry has changed (CHG-0031).

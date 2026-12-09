@@ -7,7 +7,10 @@
 # The operator token is read from the running API container on the
 # provisioning VM, over SSH, into this process only: it is never printed and
 # never written to disk. An admission's secrets go to ~/NAME-admission.txt
-# (mode 0600), written for the person handing them over, not for a program.
+# (mode 0600), written for the person handing them over, not for a program,
+# and into ~/NAME-setup-bundle.zip (mode 0600), the same secrets with a README
+# and the Deevnet Root CA, for the tenant: `make bundle-copy` puts it on a
+# card or stick.
 set -euo pipefail
 
 . "$(dirname "$0")/lib/deevnet-api.sh"
@@ -18,6 +21,8 @@ check_name "$name"
 [[ -z "$mac" || "$mac" =~ ^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$ ]] ||
   die "'$mac' is not a MAC address (AA-BB-CC-00-11-22)"
 out="$HOME/$name-admission.txt"
+bundle="$HOME/$name-setup-bundle.zip"
+DOCS="${DEEVNET_DOCS:-https://deevnet.github.io/deevnet-docs}"
 
 load_operator_token
 
@@ -26,7 +31,7 @@ if [[ "$cmd" == unadmit ]]; then
   unset TOKEN
   case "$code" in
     2??) echo "revoked the admission for $name: its Wi-Fi key no longer works"
-         rm -f "$out" ;;
+         rm -f "$out" "$bundle" ;;
     404) die "no pending admission for $name: never admitted, already spent, or already revoked" ;;
     *)   die "HTTP $code revoking the admission for $name" ;;
   esac
@@ -90,3 +95,55 @@ print(f"admitted {d['name']}: expires {d['expires_at']}, Wi-Fi {w.get('ssid', ''
       + (f" (bound to {w['mac']})" if w.get("mac") else ""))
 EOF
 echo "handover details: $out (mode 0600)"
+
+# The setup bundle: the same secrets, a README for the tenant and the Root CA,
+# so the first download on site is already verified.
+ssid=$(sed -n 's/^Wi-Fi network *//p' "$out")
+work="$(mktemp -d)"; trap 'rm -f "$resp"; rm -rf "$work"' EXIT
+dir="$work/$name-setup-bundle"; mkdir "$dir"
+cp "$out" "$dir/credentials.txt"
+cp "$CA" "$dir/deevnet-root-ca.pem"
+cat >"$dir/README.txt" <<README
+Welcome to Deevnet, $name.
+
+This bundle gets your tenant running at the site. It holds:
+
+  README.txt           this file
+  credentials.txt      your enrollment token, the API endpoint and your Wi-Fi
+                       password. SECRET: keep it to yourself
+  deevnet-root-ca.pem  the Deevnet Root CA, which every Deevnet service's
+                       TLS certificate chains to
+
+The full guide is at $DOCS/docs/runbook/tenant/
+and the steps below follow its Getting Started.
+
+1. Check the Root CA. Its SHA-256 fingerprint must be the one in
+   credentials.txt and in the docs:
+
+     openssl x509 -in deevnet-root-ca.pem -noout -fingerprint -sha256
+
+2. Join the ${ssid:-tenant dev} Wi-Fi with the password in credentials.txt.
+
+3. Install Terraform and the Deevnet provider
+   ($DOCS/docs/runbook/tenant/getting-started/before-you-start/).
+   On site, with no -k, because you already hold the root:
+
+     curl -fsSL --cacert deevnet-root-ca.pem -O $DOWNLOADS/scripts/install-provider.sh
+     bash install-provider.sh
+
+   (Windows: install-provider.ps1, run with powershell -ExecutionPolicy Bypass -File.)
+
+4. Make your first apply
+   ($DOCS/docs/runbook/tenant/getting-started/first-apply/):
+
+     export DEEVNET_API_TOKEN=<the enrollment token in credentials.txt>
+     make init && make apply
+
+   The first apply spends the token, which works once, and only for the name
+   '$name', and the Wi-Fi key becomes your tenant's own.
+
+5. Delete credentials.txt from this card or stick once you have applied.
+README
+rm -f "$bundle"
+(cd "$work" && zip -q -r "$bundle" "$name-setup-bundle")
+echo "setup bundle:     $bundle (mode 0600); make bundle-copy NAME=$name puts it on a card or stick"
