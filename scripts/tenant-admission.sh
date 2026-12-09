@@ -151,7 +151,20 @@ and the steps below follow its Getting Started.
    The first apply spends the token, which works once, and only for the name
    '$name', and the Wi-Fi key becomes your tenant's own.
 
-5. Delete credentials.txt from this card or stick once you have applied.
+5. Decide where your Terraform state lives. The first apply always leaves it
+   on your computer, in terraform.tfstate: the state store's credentials
+   belong to your tenant, so they exist only once it does. Either:
+
+   - keep it yourself. It holds every credential your tenant was issued,
+     often the only copy, so never commit it and keep a backup; or
+   - move it into the Deevnet state store, a private place only your
+     tenant's credentials reach
+     ($DOCS/docs/runbook/tenant/services/state-store/).
+
+   Once your tenant matters to you, the state store is the safer choice.
+   You can move into it at any time.
+
+6. Delete credentials.txt from this card or stick once you have applied.
 README
 rm -f "$bundle"
 (cd "$work" && zip -q -r "$bundle" "$name-setup-bundle")
