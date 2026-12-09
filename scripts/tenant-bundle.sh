@@ -10,8 +10,9 @@
 # otherwise name it (sdb, or sdb1). Nothing is ever formatted or partitioned:
 # copy labels the filesystem with the tenant's name (BNDLTEST), adds the zip,
 # and keeps a tools/ folder beside it current (TOOLS=0 skips it): Terraform,
-# the deevnet and grafana providers and their install scripts, for every
-# platform, from the tenant downloads tree. clear deletes setup bundles, the
+# the deevnet provider and its install scripts, for every platform, from the
+# tenant downloads tree. Not the grafana provider: it is for dashboards as
+# code, not a first apply, and the install scripts skip it when it is absent. clear deletes setup bundles, the
 # folders they were unzipped to and the files and index macOS writes beside
 # them, removes the label, and leaves tools/ for the next tenant.
 set -euo pipefail
@@ -33,7 +34,7 @@ if [[ "$cmd" == copy ]]; then
 fi
 
 # The tools: the versions the tenant downloads serve, from the Builder's tree.
-# The provider versions are the ones its install script installs; Terraform is
+# The provider version is the one its install script installs; Terraform is
 # the newest there. tools/ is laid out like the downloads site, so the install
 # scripts read it with DEEVNET_DOWNLOADS=file://...
 TREE="${DEEVNET_TENANT_TREE:-/srv/deevnet-http/tenant}"
@@ -41,13 +42,15 @@ tools=""
 if [[ "$cmd" == copy && "${TOOLS:-1}" != 0 ]]; then
   [[ -r "$TREE/scripts/install-provider.sh" ]] ||
     die "no tenant downloads tree at $TREE; TOOLS=0 copies the bundle alone"
+  # A script from before provider 0.13.1 fails without grafana beside it.
+  grep -q 'skipped grafana' "$TREE/scripts/install-provider.sh" ||
+    die "the staged install-provider.sh cannot skip grafana: stage provider 0.13.1 or later (make stage in terraform-provider-deevnet), or TOOLS=0"
   prov_v=$(sed -n 's/^VERSION="\${DEEVNET_PROVIDER_VERSION:-\(.*\)}"$/\1/p' "$TREE/scripts/install-provider.sh")
-  graf_v=$(sed -n 's/^GRAFANA="\(.*\)"$/\1/p' "$TREE/scripts/install-provider.sh")
   tf_v=$(ls "$TREE/terraform" | sort -V | tail -1)
-  for d in "provider/$prov_v" "providers/grafana/$graf_v" "terraform/$tf_v"; do
+  for d in "provider/$prov_v" "terraform/$tf_v"; do
     [[ -n "${d##*/}" && -d "$TREE/$d" ]] || die "no $TREE/$d: the tools tree is incomplete"
   done
-  tools="Terraform $tf_v, deevnet provider $prov_v, grafana provider $graf_v"
+  tools="Terraform $tf_v, deevnet provider $prov_v"
 fi
 
 # Candidate filesystems: FAT or exFAT, on a disk that is removable or
@@ -128,9 +131,8 @@ if [[ "$cmd" == copy ]]; then setlabel "${name^^}"; else setlabel ""; fi
 copy_tools() {
   local stage need have avail
   stage="$(mktemp -d)"
-  mkdir -p "$stage/provider" "$stage/providers/grafana" "$stage/terraform"
+  mkdir -p "$stage/provider" "$stage/terraform"
   ln -s "$TREE/provider/$prov_v" "$stage/provider/$prov_v"
-  ln -s "$TREE/providers/grafana/$graf_v" "$stage/providers/grafana/$graf_v"
   ln -s "$TREE/terraform/$tf_v" "$stage/terraform/$tf_v"
   ln -s "$TREE/scripts" "$stage/scripts"
   tools_readme >"$stage/README.txt"
@@ -146,7 +148,6 @@ copy_tools() {
   rm -rf "$stage"
   sync
   ( cd "$mnt/tools/provider/$prov_v" && sha256sum --quiet -c SHA256SUMS ) &&
-  ( cd "$mnt/tools/providers/grafana/$graf_v" && sha256sum --quiet -c --ignore-missing ./*SHA256SUMS ) &&
   ( cd "$mnt/tools/terraform/$tf_v" && sha256sum --quiet -c --ignore-missing ./*SHA256SUMS ) ||
     die "the tools on $part do not match their SHA256SUMS"
   echo "tools: current and checked"
@@ -174,10 +175,12 @@ program it holds on your PATH (on macOS or Linux, for example, in
 /usr/local/bin or ~/.local/bin). Its checksums are in terraform_${tf_v}_SHA256SUMS.
 
 
-THE PROVIDERS
+THE DEEVNET PROVIDER
 
-The install script puts the deevnet and grafana providers where Terraform
-finds them, and checks each against its SHA256SUMS. From this tools folder:
+The install script puts the deevnet provider where Terraform finds it, and
+checks it against its SHA256SUMS. It says it skipped grafana: that provider is
+only for dashboards as code, and terraform init fetches it if you use it.
+From this tools folder:
 
   macOS or Linux:
 

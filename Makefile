@@ -64,7 +64,7 @@ help:
 "" \
 "  bundle-copy NAME=<name> [DEV=sdb] [TOOLS=0] [YES=1]" \
 "      Copy ~/<name>-setup-bundle.zip onto the FAT card or stick plugged in here, with a tools/" \
-"      folder beside it (Terraform and the providers, every platform; TOOLS=0 skips); never formats" \
+"      folder beside it (Terraform and the deevnet provider, every platform; TOOLS=0 skips); never formats" \
 "" \
 "  bundle-clear [DEV=sdb] [YES=1]" \
 "      Delete every setup bundle from a returned card or stick; tools/ stays" \
