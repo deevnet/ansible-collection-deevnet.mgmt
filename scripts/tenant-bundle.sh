@@ -34,13 +34,16 @@ candidates() {
   lsblk -J -b -o PATH,PKNAME,TYPE,FSTYPE,LABEL,SIZE,RM,HOTPLUG,TRAN,MODEL,MOUNTPOINTS |
   python3 -c '
 import json, sys
+# With PKNAME asked for, lsblk lists every device flat: a partition finds its
+# disk through PKNAME, and the disk is what is judged.
 devs = json.load(sys.stdin)["blockdevices"]
-def walk(ds, parent=None):
-    for d in ds:
-        yield d, parent
-        yield from walk(d.get("children") or [], d)
-for d, disk in walk(devs):
-    top = disk or d
+byname = {d["path"].rsplit("/", 1)[-1]: d for d in devs}
+def disk_of(d):
+    while d.get("pkname") and d["pkname"] in byname:
+        d = byname[d["pkname"]]
+    return d
+for d in devs:
+    top = disk_of(d)
     if d["fstype"] not in ("vfat", "exfat"):
         continue
     if not (top["rm"] or top["hotplug"] or top["tran"] == "usb"):
