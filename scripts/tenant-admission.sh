@@ -143,8 +143,9 @@ STEPS
 
    (Windows: install-provider.ps1, run with powershell -ExecutionPolicy Bypass -File.)
 
-4. Make your first apply, from your tenant's repository with
-   deevnet-root-ca.pem copied into it
+4. Make your first apply, from your tenant's Terraform directory (infra/ in
+   your project's repository, if you keep firmware, app and tenant together)
+   with deevnet-root-ca.pem copied into it
    ($DOCS/docs/runbook/tenant/getting-started/first-apply/):
 
      export DEEVNET_API_ENDPOINT=$API_URL
