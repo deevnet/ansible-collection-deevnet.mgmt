@@ -62,11 +62,12 @@ help:
 "      Admit a tenant name: writes the handover details to ~/<name>-admission.txt (0600)" \
 "      and the tenant's setup bundle to ~/<name>-setup-bundle.zip (0600)" \
 "" \
-"  bundle-copy NAME=<name> [DEV=sdb] [YES=1]" \
-"      Copy ~/<name>-setup-bundle.zip onto the FAT card or stick plugged in here; never formats" \
+"  bundle-copy NAME=<name> [DEV=sdb] [TOOLS=0] [YES=1]" \
+"      Copy ~/<name>-setup-bundle.zip onto the FAT card or stick plugged in here, with a tools/" \
+"      folder beside it (Terraform and the deevnet provider, every platform; TOOLS=0 skips); never formats" \
 "" \
 "  bundle-clear [DEV=sdb] [YES=1]" \
-"      Delete every setup bundle from a returned card or stick" \
+"      Delete every setup bundle from a returned card or stick; tools/ stays" \
 "" \
 "  reconcile NAME=<name>|--all" \
 "      Re-ensure tenants through the API (repairs what it owns, Grafana data sources included)" \
