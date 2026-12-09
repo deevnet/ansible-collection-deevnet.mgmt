@@ -9,7 +9,8 @@
 # exFAT filesystem. With one such disk plugged in, DEV can be left out;
 # otherwise name it (sdb, or sdb1). Nothing is ever formatted or partitioned:
 # copy labels the filesystem with the tenant's name (BNDLTEST) and adds one
-# file; clear deletes setup bundles and removes the label, and nothing else.
+# file; clear deletes setup bundles, the folders they were unzipped to and the
+# files and index macOS writes beside them, removes the label, and nothing else.
 set -euo pipefail
 
 die() { echo "$*" >&2; exit 2; }
@@ -79,7 +80,7 @@ if [[ "$cmd" == copy ]]; then
   echo "Label:          ${name^^}"
   echo "Copy:           $zip"
 else
-  echo "Delete:         every *-setup-bundle.zip on it, and its label"
+  echo "Delete:         every setup bundle on it, zipped or unzipped, and its label"
 fi
 if [[ -z "${YES:-}" ]]; then
   read -r -p "Go ahead? [y/N] " ok
@@ -116,14 +117,22 @@ if [[ "$cmd" == copy ]]; then
   echo "labelled $part ${name^^}, copied $(basename "$zip") to it, checked, and unmounted: it can come out"
   echo "Delete $zip once it is handed over."
 else
-  shopt -s nullglob
-  bundles=("$mnt"/*-setup-bundle.zip)
+  # A bundle unzipped on the card leaves a folder holding the tenant's
+  # credentials; macOS leaves a ._ file beside each file it touched, and its
+  # Spotlight index can hold the walkthrough's text. The macOS folders are
+  # only the system's own working files, rebuilt when the card is next used.
+  shopt -s nullglob dotglob
+  # With dotglob, *-setup-bundle* also matches macOS's ._ files.
+  bundles=("$mnt"/*-setup-bundle.zip "$mnt"/*-setup-bundle)
+  for d in .Spotlight-V100 .fseventsd .TemporaryItems; do
+    [[ -e "$mnt/$d" ]] && bundles+=("$mnt/$d")
+  done
   if ((${#bundles[@]} == 0)); then
     echo "no setup bundle on $part"
   else
-    rm -f -- "${bundles[@]}"
+    rm -rf -- "${bundles[@]}"
     sync
-    echo "deleted ${#bundles[@]} setup bundle(s) from $part: ${bundles[*]##*/}"
+    echo "deleted from $part: ${bundles[*]##*/}"
   fi
   sudo umount "$mnt"
   echo "$part label removed and unmounted: it can come out"
