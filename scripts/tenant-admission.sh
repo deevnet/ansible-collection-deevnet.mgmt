@@ -102,7 +102,12 @@ echo "handover details: $out (mode 0600)"
 ssid=$(sed -n 's/^Wi-Fi network *//p' "$out")
 work="$(mktemp -d)"; trap 'rm -f "$resp"; rm -rf "$work"' EXIT
 dir="$work/$name-setup-bundle"; mkdir "$dir"
-cp "$out" "$dir/credentials.txt"
+{
+  echo "START WITH README.txt, beside this file: it says what these are for and"
+  echo "what to do first, step by step."
+  echo
+  cat "$out"
+} >"$dir/credentials.txt"
 cp "$CA" "$dir/deevnet-root-ca.pem"
 cat >"$dir/README.txt" <<README
 Welcome to Deevnet, $name.
