@@ -8,9 +8,9 @@
 # provisioning VM, over SSH, into this process only: it is never printed and
 # never written to disk. An admission's secrets go to ~/NAME-admission.txt
 # (mode 0600), written for the person handing them over, not for a program,
-# and into ~/NAME-setup-bundle.zip (mode 0600), the same secrets with a README
-# and the Deevnet Root CA, for the tenant: `make bundle-copy` puts it on a
-# card or stick.
+# and into ~/NAME-setup-bundle.zip (mode 0600), for the tenant: the same
+# details in setup-walkthrough.txt with the first steps, and the Deevnet Root
+# CA. `make bundle-copy` puts it on a card or stick.
 set -euo pipefail
 
 . "$(dirname "$0")/lib/deevnet-api.sh"
@@ -86,7 +86,8 @@ lines += [
     f"  1. Join {w.get('ssid', 'the network')} with the password above.",
     "  2. Download the Deevnet Root CA (keep its name, deevnet-root-ca.pem) and",
     "     check its SHA-256 fingerprint matches the one above.",
-    "  3. export DEEVNET_API_TOKEN=<the enrollment token>, then make init && make apply.",
+    "  3. Set DEEVNET_API_ENDPOINT, DEEVNET_API_CACERT and DEEVNET_API_TOKEN (the",
+    "     enrollment token), then terraform init, terraform plan, terraform apply.",
     "     The first apply spends the token and the Wi-Fi key becomes the tenant's own.",
 ]
 with open(out, "w") as f:
@@ -96,33 +97,42 @@ print(f"admitted {d['name']}: expires {d['expires_at']}, Wi-Fi {w.get('ssid', ''
 EOF
 echo "handover details: $out (mode 0600)"
 
-# The setup bundle: the same secrets, a README for the tenant and the Root CA,
-# so the first download on site is already verified.
+# The setup bundle: one walkthrough holding the tenant's details and first
+# steps, and the Root CA, so the first download on site is already verified.
 ssid=$(sed -n 's/^Wi-Fi network *//p' "$out")
 work="$(mktemp -d)"; trap 'rm -f "$resp"; rm -rf "$work"' EXIT
 dir="$work/$name-setup-bundle"; mkdir "$dir"
-cp "$out" "$dir/credentials.txt"
 cp "$CA" "$dir/deevnet-root-ca.pem"
-cat >"$dir/README.txt" <<README
+{
+cat <<WALK_HEAD
 Welcome to Deevnet, $name.
 
-This bundle gets your tenant running at the site. It holds:
-
-  README.txt           this file
-  credentials.txt      your enrollment token, the API endpoint and your Wi-Fi
-                       password. SECRET: keep it to yourself
-  deevnet-root-ca.pem  the Deevnet Root CA, which every Deevnet service's
-                       TLS certificate chains to
-
-The full guide is at $DOCS/docs/runbook/tenant/
+This walkthrough gets your tenant running at the site: your details first,
+then the steps. Beside it is deevnet-root-ca.pem, the Deevnet Root CA, which
+every Deevnet service's TLS certificate chains to. The full guide is at
+$DOCS/docs/runbook/tenant/
 and the steps below follow its Getting Started.
 
-1. Check the Root CA. Its SHA-256 fingerprint must be the one in
-   credentials.txt and in the docs:
+
+YOUR DETAILS
+
+SECRET: the token and Wi-Fi password below are yours alone. Keep this file to
+yourself, and delete it once your first apply has run (step 6).
+
+WALK_HEAD
+# The handover's details, from the token to the root's fingerprint.
+sed -n '/^Enrollment token/,/^  SHA-256/p' "$out"
+cat <<WALK_STEPS
+
+
+STEPS
+
+1. Check the Root CA. Its SHA-256 fingerprint must be the one above, and the
+   one in the docs:
 
      openssl x509 -in deevnet-root-ca.pem -noout -fingerprint -sha256
 
-2. Join the ${ssid:-tenant dev} Wi-Fi with the password in credentials.txt.
+2. Join the ${ssid:-tenant dev} Wi-Fi with the password above.
 
 3. Install Terraform and the Deevnet provider
    ($DOCS/docs/runbook/tenant/getting-started/before-you-start/).
@@ -133,17 +143,41 @@ and the steps below follow its Getting Started.
 
    (Windows: install-provider.ps1, run with powershell -ExecutionPolicy Bypass -File.)
 
-4. Make your first apply
+4. Make your first apply, from your tenant's Terraform directory (infra/ in
+   your project's repository, if you keep firmware, app and tenant together)
+   with deevnet-root-ca.pem copied into it
    ($DOCS/docs/runbook/tenant/getting-started/first-apply/):
 
-     export DEEVNET_API_TOKEN=<the enrollment token in credentials.txt>
-     make init && make apply
+     export DEEVNET_API_ENDPOINT=$API_URL
+     export DEEVNET_API_CACERT=\$PWD/deevnet-root-ca.pem
+     export DEEVNET_API_TOKEN=<the enrollment token above>
+     terraform init
+     terraform plan
+     terraform apply
+
+   On Windows, set the same three in PowerShell as \$env:DEEVNET_API_ENDPOINT
+   and so on; the guide shows them.
 
    The first apply spends the token, which works once, and only for the name
    '$name', and the Wi-Fi key becomes your tenant's own.
 
-5. Delete credentials.txt from this card or stick once you have applied.
-README
+5. Decide where your Terraform state lives. The first apply always leaves it
+   on your computer, in terraform.tfstate: the state store's credentials
+   belong to your tenant, so they exist only once it does. Either:
+
+   - keep it yourself. It holds every credential your tenant was issued,
+     often the only copy, so never commit it and keep a backup; or
+   - move it into the Deevnet state store, a private place only your
+     tenant's credentials reach
+     ($DOCS/docs/runbook/tenant/services/state-store/).
+
+   Once your tenant matters to you, the state store is the safer choice.
+   You can move into it at any time.
+
+6. Delete this file from the card or stick, and any copy of it, once you
+   have applied. Your Wi-Fi password lives on in your Terraform state.
+WALK_STEPS
+} >"$dir/setup-walkthrough.txt"
 rm -f "$bundle"
 (cd "$work" && zip -q -r "$bundle" "$name-setup-bundle")
 echo "setup bundle:     $bundle (mode 0600); make bundle-copy NAME=$name puts it on a card or stick"

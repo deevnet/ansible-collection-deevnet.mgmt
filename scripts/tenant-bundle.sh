@@ -8,7 +8,8 @@
 # stick is one plugged into this machine: a removable disk with one FAT or
 # exFAT filesystem. With one such disk plugged in, DEV can be left out;
 # otherwise name it (sdb, or sdb1). Nothing is ever formatted or partitioned:
-# copy adds one file, and clear deletes setup bundles and nothing else.
+# copy labels the filesystem with the tenant's name (BNDLTEST) and adds one
+# file; clear deletes setup bundles and removes the label, and nothing else.
 set -euo pipefail
 
 die() { echo "$*" >&2; exit 2; }
@@ -34,13 +35,16 @@ candidates() {
   lsblk -J -b -o PATH,PKNAME,TYPE,FSTYPE,LABEL,SIZE,RM,HOTPLUG,TRAN,MODEL,MOUNTPOINTS |
   python3 -c '
 import json, sys
+# With PKNAME asked for, lsblk lists every device flat: a partition finds its
+# disk through PKNAME, and the disk is what is judged.
 devs = json.load(sys.stdin)["blockdevices"]
-def walk(ds, parent=None):
-    for d in ds:
-        yield d, parent
-        yield from walk(d.get("children") or [], d)
-for d, disk in walk(devs):
-    top = disk or d
+byname = {d["path"].rsplit("/", 1)[-1]: d for d in devs}
+def disk_of(d):
+    while d.get("pkname") and d["pkname"] in byname:
+        d = byname[d["pkname"]]
+    return d
+for d in devs:
+    top = disk_of(d)
     if d["fstype"] not in ("vfat", "exfat"):
         continue
     if not (top["rm"] or top["hotplug"] or top["tran"] == "usb"):
@@ -72,14 +76,28 @@ IFS=$'\t' read -r part disk fstype label size model mounts <<<"${rows[0]}"
 
 echo "Card or stick:  $part on $disk  ($model, $size, $fstype, label $label)"
 if [[ "$cmd" == copy ]]; then
+  echo "Label:          ${name^^}"
   echo "Copy:           $zip"
 else
-  echo "Delete:         every *-setup-bundle.zip on it"
+  echo "Delete:         every *-setup-bundle.zip on it, and its label"
 fi
 if [[ -z "${YES:-}" ]]; then
   read -r -p "Go ahead? [y/N] " ok
   [[ "$ok" == [yY] ]] || die "nothing done"
 fi
+
+# The label is written while the filesystem is unmounted. FAT labels are
+# upper case by convention, and a tenant name (8 characters at most) fits the
+# 11 a FAT label allows.
+setlabel() {
+  case "$fstype" in
+    vfat)  command -v fatlabel >/dev/null || die "fatlabel not found: install dosfstools"
+           if [[ -n "$1" ]]; then sudo fatlabel "$part" "$1"; else sudo fatlabel -r "$part"; fi ;;
+    exfat) command -v exfatlabel >/dev/null || die "exfatlabel not found: install exfatprogs"
+           sudo exfatlabel "$part" "$1" ;;
+  esac
+}
+if [[ "$cmd" == copy ]]; then setlabel "${name^^}"; else setlabel ""; fi
 
 mnt="$(mktemp -d)"
 cleanup() {
@@ -95,7 +113,7 @@ if [[ "$cmd" == copy ]]; then
   [[ "$(sha256sum <"$zip")" == "$(sha256sum <"$mnt/$(basename "$zip")")" ]] ||
     die "the copy on $part does not match $zip"
   sudo umount "$mnt"
-  echo "copied $(basename "$zip") to $part, checked, and unmounted: it can come out"
+  echo "labelled $part ${name^^}, copied $(basename "$zip") to it, checked, and unmounted: it can come out"
   echo "Delete $zip once it is handed over."
 else
   shopt -s nullglob
@@ -108,5 +126,5 @@ else
     echo "deleted ${#bundles[@]} setup bundle(s) from $part: ${bundles[*]##*/}"
   fi
   sudo umount "$mnt"
-  echo "$part unmounted: it can come out"
+  echo "$part label removed and unmounted: it can come out"
 fi
