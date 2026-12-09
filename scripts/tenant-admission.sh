@@ -23,6 +23,16 @@ check_name "$name"
 out="$HOME/$name-admission.txt"
 bundle="$HOME/$name-setup-bundle.zip"
 DOCS="${DEEVNET_DOCS:-https://deevnet.github.io/deevnet-docs}"
+# The reference tenant, the bundle's starting point for infra/. A checkout
+# beside this collection; its origin/main is what goes in.
+TDEMO="${DEEVNET_TDEMO:-$(cd "$(dirname "$0")/../.." && pwd)/deevnet-tenant-tdemo}"
+
+if [[ "$cmd" == admit ]]; then
+  git -C "$TDEMO" fetch -q origin 2>/dev/null ||
+    echo "note: could not fetch $TDEMO; the bundle takes its last fetched main" >&2
+  git -C "$TDEMO" rev-parse -q --verify origin/main >/dev/null ||
+    die "no reference tenant at $TDEMO (origin/main): the setup bundle starts from it"
+fi
 
 load_operator_token
 
@@ -103,13 +113,62 @@ ssid=$(sed -n 's/^Wi-Fi network *//p' "$out")
 work="$(mktemp -d)"; trap 'rm -f "$resp"; rm -rf "$work"' EXIT
 dir="$work/$name-setup-bundle"; mkdir "$dir"
 cp "$CA" "$dir/deevnet-root-ca.pem"
+
+# The tenant's project, laid out as the docs suggest (First Apply): infra/ is
+# tdemo made theirs, as `make new NAME=` would, with the root beside it.
+proj="$dir/$name"; mkdir -p "$proj/infra" "$proj/firmware" "$proj/app"
+tdemo_ref=$(git -C "$TDEMO" rev-parse --short origin/main)
+git -C "$TDEMO" archive origin/main | tar -x -C "$proj/infra" --exclude=.github
+printf '# This tenant. `make new NAME=<name>` rewrites this file for a copy.\ntenant_name = "%s"\n' \
+  "$name" >"$proj/infra/terraform.tfvars"
+rm -f "$proj/infra/backend.tf"
+cp "$CA" "$proj/infra/deevnet-root-ca.pem"
+cat >"$proj/README.md" <<PROJ
+# $name
+
+Your project, with your device's firmware, the app it hands its heavier work
+to, and your Deevnet tenant side by side in one folder, so a feature that
+touches all three can be one commit and one pull request. It is a suggestion:
+rename, rearrange or split it into several repositories as suits you. Nothing
+depends on these names.
+
+- \`firmware/\`: what runs on your device
+- \`app/\`: the service your device talks to
+- \`infra/\`: your tenant, in Terraform. It starts as a copy of Deevnet's
+  reference tenant, tdemo (commit $tdemo_ref), already set to the name
+  \`$name\`, with the Deevnet Root CA beside it. Its README walks through it,
+  and setup-walkthrough.txt, beside this folder, has your first apply.
+
+To make it a git repository, run \`git init\` here. \`infra/.gitignore\` keeps
+your Terraform state and secrets out of it.
+
+The full guide: $DOCS/docs/runbook/tenant/
+PROJ
+cat >"$proj/firmware/README.md" <<FW
+# firmware
+
+What runs on your device: a Pico W, an ESP32 or similar. Putting it on your
+tenant's Wi-Fi and connecting it to the broker:
+
+- $DOCS/docs/runbook/tenant/connect-a-device/
+- $DOCS/docs/runbook/tenant/walkthrough-mqtt-device/
+FW
+cat >"$proj/app/README.md" <<APP
+# app
+
+The service your device hands its heavier work to. It runs on a workload your
+tenant declares in \`infra/\`, and talks to your devices over MQTT:
+
+- $DOCS/docs/runbook/tenant/deploy-your-app/
+APP
 {
 cat <<WALK_HEAD
 Welcome to Deevnet, $name.
 
 This walkthrough gets your tenant running at the site: your details first,
-then the steps. Beside it is deevnet-root-ca.pem, the Deevnet Root CA, which
-every Deevnet service's TLS certificate chains to. The full guide is at
+then the steps. Beside it are deevnet-root-ca.pem, the Deevnet Root CA, which
+every Deevnet service's TLS certificate chains to, and $name/, a starting point
+for your project, with your tenant in $name/infra/. The full guide is at
 $DOCS/docs/runbook/tenant/
 and the steps below follow its Getting Started.
 
@@ -136,16 +195,21 @@ STEPS
 
 3. Install Terraform and the Deevnet provider
    ($DOCS/docs/runbook/tenant/getting-started/before-you-start/).
-   On site, with no -k, because you already hold the root:
+
+   If your card or stick has a tools/ folder beside the zip, everything is
+   there, for macOS, Linux and Windows: follow tools/README.txt, with nothing
+   to download.
+
+   Otherwise, download them on site, with no -k, because you already hold
+   the root:
 
      curl -fsSL --cacert deevnet-root-ca.pem -O $DOWNLOADS/scripts/install-provider.sh
      bash install-provider.sh
 
    (Windows: install-provider.ps1, run with powershell -ExecutionPolicy Bypass -File.)
 
-4. Make your first apply, from your tenant's Terraform directory (infra/ in
-   your project's repository, if you keep firmware, app and tenant together)
-   with deevnet-root-ca.pem copied into it
+4. Copy the $name folder to wherever you keep your code, and make your first
+   apply from $name/infra/, which already holds deevnet-root-ca.pem
    ($DOCS/docs/runbook/tenant/getting-started/first-apply/):
 
      export DEEVNET_API_ENDPOINT=$API_URL
