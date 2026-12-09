@@ -86,7 +86,8 @@ lines += [
     f"  1. Join {w.get('ssid', 'the network')} with the password above.",
     "  2. Download the Deevnet Root CA (keep its name, deevnet-root-ca.pem) and",
     "     check its SHA-256 fingerprint matches the one above.",
-    "  3. export DEEVNET_API_TOKEN=<the enrollment token>, then make init && make apply.",
+    "  3. Set DEEVNET_API_ENDPOINT, DEEVNET_API_CACERT and DEEVNET_API_TOKEN (the",
+    "     enrollment token), then terraform init, terraform plan, terraform apply.",
     "     The first apply spends the token and the Wi-Fi key becomes the tenant's own.",
 ]
 with open(out, "w") as f:
@@ -133,11 +134,19 @@ and the steps below follow its Getting Started.
 
    (Windows: install-provider.ps1, run with powershell -ExecutionPolicy Bypass -File.)
 
-4. Make your first apply
+4. Make your first apply, from your tenant's repository with
+   deevnet-root-ca.pem copied into it
    ($DOCS/docs/runbook/tenant/getting-started/first-apply/):
 
+     export DEEVNET_API_ENDPOINT=$API_URL
+     export DEEVNET_API_CACERT=\$PWD/deevnet-root-ca.pem
      export DEEVNET_API_TOKEN=<the enrollment token in credentials.txt>
-     make init && make apply
+     terraform init
+     terraform plan
+     terraform apply
+
+   On Windows, set the same three in PowerShell as \$env:DEEVNET_API_ENDPOINT
+   and so on; the guide shows them.
 
    The first apply spends the token, which works once, and only for the name
    '$name', and the Wi-Fi key becomes your tenant's own.
