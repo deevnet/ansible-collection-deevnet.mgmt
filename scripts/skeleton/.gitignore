@@ -1,0 +1,5 @@
+# Written from your tenant by make; secret.
+.kit.env
+.backend.json
+firmware/secrets.py
+firmware/deevnet-root-ca.der
