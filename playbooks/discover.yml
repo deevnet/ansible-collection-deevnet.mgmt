@@ -238,7 +238,7 @@
     omada_url: "https://localhost:8043"
   tasks:
     - name: Read the controller identity and version
-      # omada-api: UNDOCUMENTED /api/info tested-on 6.3.0.45
+      # omada-api: UNDOCUMENTED /api/info tested-on 6.3.0.112
       ansible.builtin.uri:
         url: "{{ omada_url }}/api/info"
         validate_certs: "{{ site_verify_omada | default(false) }}"
@@ -250,7 +250,7 @@
       when: (_discovery_info.json.result.omadacId | default('')) | length > 0
       block:
         - name: Get an access token with the client credentials
-          # omada-api: documented authorize/token (TP-Link Open API guide; not in the served spec) spec 6.3.0.45
+          # omada-api: documented authorize/token (TP-Link Open API guide; not in the served spec) spec 6.3.0.112
           ansible.builtin.uri:
             url: "{{ omada_url }}/openapi/authorize/token?grant_type=client_credentials"
             method: POST
@@ -272,7 +272,7 @@
           no_log: true
 
         - name: List sites
-          # omada-api: documented getSiteList spec 6.3.0.45
+          # omada-api: documented getSiteList spec 6.3.0.112
           ansible.builtin.uri:
             url: "{{ _discovery_api }}/sites?page=1&pageSize=100"
             headers: "{{ _discovery_hdr }}"
@@ -281,7 +281,7 @@
           failed_when: _discovery_sites.json.errorCode | default(-1) != 0
 
         - name: List each site's devices
-          # omada-api: documented getSiteDeviceList spec 6.3.0.45
+          # omada-api: documented getSiteDeviceList spec 6.3.0.112
           ansible.builtin.uri:
             url: "{{ _discovery_api }}/sites/{{ item.siteId }}/devices?page=1&pageSize=100"
             headers: "{{ _discovery_hdr }}"
