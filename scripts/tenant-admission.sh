@@ -116,11 +116,20 @@ cp "$CA" "$dir/deevnet-root-ca.pem"
 
 # The tenant's project, laid out as the docs suggest (First Apply): infra/ is
 # tdemo made theirs, as `make new NAME=` would, with the root beside it.
-proj="$dir/$name"; mkdir -p "$proj/infra" "$proj/firmware" "$proj/app"
+proj="$dir/$name"; mkdir -p "$proj/infra"
+# The project around the tenant: a Makefile (and project.ps1) whose help says
+# where each part runs, a starter app and the device's firmware.
+cp -R "$(dirname "$0")/skeleton/." "$proj/"
 tdemo_ref=$(git -C "$TDEMO" rev-parse --short origin/main)
 git -C "$TDEMO" archive origin/main | tar -x -C "$proj/infra" --exclude=.github
-printf '# This tenant. `make new NAME=<name>` rewrites this file for a copy.\ntenant_name = "%s"\n' \
-  "$name" >"$proj/infra/terraform.tfvars"
+cat >"$proj/infra/terraform.tfvars" <<TFVARS
+# This tenant. \`make new NAME=<name>\` rewrites this file for a copy.
+tenant_name = "$name"
+
+# Your SSH public key, so you can log in to your backend workload and
+# \`make deploy\` can put your app on it: the contents of ~/.ssh/id_ed25519.pub.
+# ssh_keys = ["ssh-ed25519 AAAA... you@computer"]
+TFVARS
 rm -f "$proj/infra/backend.tf"
 cp "$CA" "$proj/infra/deevnet-root-ca.pem"
 cat >"$proj/README.md" <<PROJ
@@ -132,12 +141,17 @@ touches all three can be one commit and one pull request. It is a suggestion:
 rename, rearrange or split it into several repositories as suits you. Nothing
 depends on these names.
 
-- \`firmware/\`: what runs on your device
-- \`app/\`: the service your device talks to
+- \`firmware/\`: what runs on your device, a Pico W to start with
+- \`app/\`: the service your device talks to, which runs on your tenant's
+  backend workload at the site
 - \`infra/\`: your tenant, in Terraform. It starts as a copy of Deevnet's
   reference tenant, tdemo (commit $tdemo_ref), already set to the name
   \`$name\`, with the Deevnet Root CA beside it. Its README walks through it,
   and setup-walkthrough.txt, beside this folder, has your first apply.
+
+\`make help\` (on Windows, \`.\\project.ps1 help\`) shows where each part runs and
+the commands that put it there: \`make flash\` for the device, \`make deploy\`
+for the app, \`make tenant\` for the tenant.
 
 To make it a git repository, run \`git init\` here. \`infra/.gitignore\` keeps
 your Terraform state and secrets out of it.
@@ -147,8 +161,18 @@ PROJ
 cat >"$proj/firmware/README.md" <<FW
 # firmware
 
-What runs on your device: a Pico W, an ESP32 or similar. Putting it on your
-tenant's Wi-Fi and connecting it to the broker:
+What runs on your device. main.py is a starting point for a Pico W in
+MicroPython 1.23 or later: it joins your tenant's Wi-Fi, sends its temperature
+to your app every 10 seconds, and does what the app answers (the starter app
+turns the on-board LED on above 25 C).
+
+\`make flash\` (from the project folder, with the Pico W plugged in) writes
+secrets.py, the device's Wi-Fi and broker login, from your tenant, and copies
+it, the Deevnet Root CA and main.py onto the board with mpremote. It flashes
+the device \`pico-1\`; \`DEVICE=<name>\` picks another of your tenant's devices.
+secrets.py is secret, and kept out of git.
+
+An ESP32 or another board, and each step by hand:
 
 - $DOCS/docs/runbook/tenant/connect-a-device/
 - $DOCS/docs/runbook/tenant/walkthrough-mqtt-device/
@@ -156,8 +180,21 @@ FW
 cat >"$proj/app/README.md" <<APP
 # app
 
-The service your device hands its heavier work to. It runs on a workload your
-tenant declares in \`infra/\`, and talks to your devices over MQTT:
+The service your device hands its heavier work to. It runs as a container on
+your tenant's backend workload at the site, a VM that is yours, and talks to
+your devices over MQTT. app.py is a starting point: it reads each device's
+telemetry and answers with a command. Put your own logic in handle().
+
+From the project folder:
+
+- \`make run\` runs it on your computer, against the site's broker
+- \`make deploy\` builds it and puts it on your backend workload under systemd,
+  with its settings (kit.env) from your tenant; \`make logs\` follows it
+- \`make deploy HOST=you@bench1.local\` puts it on a backend of your own, once
+  you have taken your tenant home
+
+It needs Podman (or \`ENGINE=docker\`), and your SSH key in ssh_keys in
+infra/terraform.tfvars. Each step by hand:
 
 - $DOCS/docs/runbook/tenant/deploy-your-app/
 APP
@@ -208,8 +245,11 @@ STEPS
 
    (Windows: install-provider.ps1, run with powershell -ExecutionPolicy Bypass -File.)
 
-4. Copy the $name folder to wherever you keep your code, and make your first
-   apply from $name/infra/, which already holds deevnet-root-ca.pem
+4. Copy the $name folder to wherever you keep your code. In
+   $name/infra/terraform.tfvars, put your SSH public key in ssh_keys (the
+   line is there to uncomment), so you can reach your backend workload.
+   Then make your first apply from $name/infra/, which already holds
+   deevnet-root-ca.pem
    ($DOCS/docs/runbook/tenant/getting-started/first-apply/):
 
      export DEEVNET_API_ENDPOINT=$API_URL
@@ -238,7 +278,14 @@ STEPS
    Once your tenant matters to you, the state store is the safer choice.
    You can move into it at any time.
 
-6. Delete this file from the card or stick, and any copy of it, once you
+6. Build. In the $name folder, make help (on Windows, .\\project.ps1 help)
+   shows where each part runs: your firmware on your device, your app on
+   your tenant's backend workload at the site, and your tenant in infra/.
+   make flash puts the starter firmware on a Pico W, and make deploy puts
+   the starter app on your backend: the two talk to each other as they
+   are, and you change them from there.
+
+7. Delete this file from the card or stick, and any copy of it, once you
    have applied. Your Wi-Fi password lives on in your Terraform state.
 WALK_STEPS
 } >"$dir/setup-walkthrough.txt"
