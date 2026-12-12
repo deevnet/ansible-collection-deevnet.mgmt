@@ -8,7 +8,7 @@
 # hostname is the VM's.
 
 omada_image_name: "docker.io/mbentley/omada-controller"
-omada_image_tag: "6.3.0.45"
+omada_image_tag: "6.3.0.112"  # CHG-0118; the inventory pins it too
 # Pushed from the control node's image store by podman_service.
 omada_tarball: "omada-controller/omada-controller-{{ omada_image_tag }}.tar"
 
