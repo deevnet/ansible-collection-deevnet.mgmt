@@ -59,6 +59,16 @@
   roles:
     - deevnet.builder.site_trust
 
+# NTP from the core router only, through each VM's own gateway (CHG-0123).
+# deevnet.builder's, as on the Builder and the hypervisors. A static VM gets no
+# DHCP options, so its server is written here rather than left to option 42.
+- name: Time from the core router
+  hosts: management_plane
+  become: true
+  tags: [time_sync]
+  roles:
+    - deevnet.builder.time_sync
+
 # The read-only account the update watcher on the Builder logs in to (Patch
 # Management v2). deevnet.builder's, as on the Builder VMs and the hypervisors;
 # its key comes from the watcher, so run deevnet.builder's make update-watch first.
