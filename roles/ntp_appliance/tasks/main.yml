@@ -1,0 +1,139 @@
+---
+# The GPS time server's console (ADR-0059). Order matters: the certificate
+# before the service, because the console does not start without one (§6).
+
+- name: Fail early if the release is not staged on the control node
+  ansible.builtin.stat:
+    path: "{{ ntp_appliance_stage_dir }}/{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - "{{ ntp_appliance_file }}"
+    - "{{ ntp_appliance_file }}.sha256"
+  register: ntp_appliance_staged
+  delegate_to: localhost
+  become: false
+
+- name: Check the staged release
+  ansible.builtin.assert:
+    that: ntp_appliance_staged.results | map(attribute='stat.exists') | min
+    fail_msg: >-
+      {{ ntp_appliance_file }} is not staged in {{ ntp_appliance_stage_dir }}.
+      On the control node: make -C deevnet-ntp-appliance stage VERSION={{ ntp_appliance_version }}
+    quiet: true
+
+# The checksum CI published, against the binary that would be copied: a
+# release that does not match is never installed (ADR-0059 §7).
+- name: Read the release's published checksum
+  ansible.builtin.set_fact:
+    ntp_appliance_sha256: "{{ lookup('file', ntp_appliance_stage_dir ~ '/' ~ ntp_appliance_file ~ '.sha256').split()[0] }}"
+
+- name: Check the binary against it
+  ansible.builtin.assert:
+    that: ntp_appliance_staged.results[0].stat.checksum == ntp_appliance_sha256
+    fail_msg: "{{ ntp_appliance_file }} does not match its published sha256: refusing to install it."
+    quiet: true
+
+- name: Create the console's user
+  ansible.builtin.user:
+    name: "{{ ntp_appliance_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+    home: "{{ ntp_appliance_state_dir }}"
+  become: true
+
+- name: Install the console
+  ansible.builtin.copy:
+    src: "{{ ntp_appliance_stage_dir }}/{{ ntp_appliance_file }}"
+    dest: "{{ ntp_appliance_bin }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  notify: restart ntp appliance
+
+- name: Issue the certificate
+  ansible.builtin.include_tasks: tls.yml
+
+# The directory the root timer writes the client list into: recreated at
+# boot, readable by the console.
+- name: Install the client list's runtime directory
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/deevnet-ntp-appliance.conf
+    content: |
+      # Managed by deevnet.mgmt ntp_appliance (ADR-0059)
+      d {{ ntp_appliance_clients_dir }} 0755 root root -
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  register: ntp_appliance_tmpfiles
+
+- name: Create the runtime directory now
+  ansible.builtin.command:
+    argv: [systemd-tmpfiles, --create, /etc/tmpfiles.d/deevnet-ntp-appliance.conf]
+  become: true
+  when: ntp_appliance_tmpfiles is changed
+
+- name: Install the units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - deevnet-ntp-appliance.service
+    - deevnet-ntp-appliance-clients.service
+    - deevnet-ntp-appliance-clients.timer
+  become: true
+  notify: restart ntp appliance
+
+- name: Start the client list's timer
+  ansible.builtin.systemd:
+    name: deevnet-ntp-appliance-clients.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+
+- name: Start the console
+  ansible.builtin.systemd:
+    name: deevnet-ntp-appliance.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+
+- name: Apply a pending restart before checking
+  ansible.builtin.meta: flush_handlers
+
+# Through its own name, against the Deevnet Root CA only: the console is up
+# and serves the site certificate.
+- name: Check the console answers over HTTPS with its site certificate
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --fail
+      - --silent
+      - --show-error
+      - --max-time
+      - "5"
+      - --cacert
+      - "{{ ntp_appliance_tls_dir }}/{{ site_root_ca_name }}"
+      - --resolve
+      - "{{ ntp_appliance_tls_common_name }}:443:127.0.0.1"
+      - "https://{{ ntp_appliance_tls_common_name }}/api/v1/version"
+  register: ntp_appliance_check
+  retries: 10
+  delay: 3
+  until: ntp_appliance_check.rc == 0
+  changed_when: false
+  when: ntp_appliance_listen == ':443'
+
+- name: Check it runs the release asked for
+  ansible.builtin.assert:
+    that: (ntp_appliance_check.stdout | from_json).version == ntp_appliance_version
+    fail_msg: "The console reports {{ (ntp_appliance_check.stdout | from_json).version }}, not {{ ntp_appliance_version }}."
+    quiet: true
+  when: ntp_appliance_listen == ':443'

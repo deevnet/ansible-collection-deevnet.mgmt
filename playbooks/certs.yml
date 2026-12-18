@@ -114,3 +114,15 @@
       delay: 15
       until: _omada_info.status is defined and _omada_info.status == 200
       when: omada_tls_enabled | default(false) | bool
+
+# The GPS time server's console (ADR-0059 §6). The console reloads a renewed
+# pair by itself, so nothing restarts.
+- name: The NTP appliance's console
+  hosts: ntp_appliances
+  become: true
+  tags: [ntp-appliance]
+  tasks:
+    - name: Issue the console's certificate
+      ansible.builtin.include_role:
+        name: ntp_appliance
+        tasks_from: tls.yml

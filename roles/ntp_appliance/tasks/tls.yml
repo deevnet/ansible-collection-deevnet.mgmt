@@ -1,0 +1,25 @@
+---
+# The console's site certificate, from the Substrate CA on the control node
+# (ADR-0031 §4, ADR-0059 §6), through site_cert. certs.yml runs this file to
+# renew; the console picks up a renewed pair without a restart. The key is the
+# console's user's alone.
+# The key is owned by the console's user, so the user comes first, here as
+# well as in main.yml: certs.yml runs this file alone.
+- name: Create the console's user
+  ansible.builtin.user:
+    name: "{{ ntp_appliance_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+    home: "{{ ntp_appliance_state_dir }}"
+  become: true
+
+- name: Issue the console's certificate
+  ansible.builtin.include_role:
+    name: site_cert
+  vars:
+    site_cert_dir: "{{ ntp_appliance_tls_dir }}"
+    site_cert_key_owner: "{{ ntp_appliance_user }}"
+    site_cert_common_name: "{{ ntp_appliance_tls_common_name }}"
+    site_cert_alt_names: "{{ ntp_appliance_tls_alt_names }}"
+    site_cert_renew_before: "{{ ntp_appliance_tls_renew_before }}"

@@ -10,7 +10,8 @@ Roles map to ADRs in `deevnet-docs`: `site_cert` (ADR-0031, ADR-0030 §5-§8), `
 `deevnet_api` (ADR-0012, ADR-0015), `openbao` (ADR-0016), `omada_controller` (ADR-0009, ADR-0013),
 `vernemq` (ADR-0012), `victorialogs` (ADR-0022, ADR-0027), `grafana` (ADR-0024; tenant dashboards, CHG-0024),
 `backup` (CHG-0039; a recovery shortcut under ADR-0033, not the recovery path),
-`service_proxy` (ADR-0036; HTTPS on 443 for a service VM's tenant-facing services, CHG-0046).
+`service_proxy` (ADR-0036; HTTPS on 443 for a service VM's tenant-facing services, CHG-0046),
+`ntp_appliance` (ADR-0059; the GPS time server's console, on a Raspberry Pi OS host, not Fedora).
 
 ## Rules that are easy to get wrong
 

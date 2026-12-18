@@ -1,0 +1,5 @@
+---
+dependencies: []
+galaxy_info:
+  role_name: ntp_appliance
+  description: The GPS time server's console, deevnet-ntp-appliance (ADR-0059)
