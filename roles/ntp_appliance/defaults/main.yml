@@ -5,7 +5,7 @@
 
 # The release to run. It must be staged on the control node first:
 #   make -C deevnet-ntp-appliance stage VERSION=<this>
-ntp_appliance_version: v0.2.1
+ntp_appliance_version: v0.2.2
 ntp_appliance_arch: arm64
 # The Builder's artifact tree (ADR-0059 §7): the binary and its .sha256, as
 # CI published them. The role checks one against the other and copies the
