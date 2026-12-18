@@ -1,0 +1,11 @@
+# Managed by deevnet.mgmt ntp_appliance (ADR-0059). Do not edit.
+[Unit]
+Description=NTP appliance: refresh chrony's client list every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

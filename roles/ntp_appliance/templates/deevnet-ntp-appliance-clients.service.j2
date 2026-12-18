@@ -1,0 +1,23 @@
+# Managed by deevnet.mgmt ntp_appliance (ADR-0059). Do not edit.
+#
+# chrony 4 answers `clients` and `serverstats` only on its Unix socket, which
+# also takes control commands, so the console never asks. This fixed job does,
+# as root, and writes the answers where the console reads them.
+[Unit]
+Description=NTP appliance: write chrony's client list for the console
+After=chrony.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'd={{ ntp_appliance_clients_dir }}; \
+  chronyc -c -n clients > "$d/clients.csv.tmp" && mv "$d/clients.csv.tmp" "$d/clients.csv"; \
+  chronyc -c serverstats > "$d/serverstats.csv.tmp" && mv "$d/serverstats.csv.tmp" "$d/serverstats.csv"'
+UMask=0022
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths={{ ntp_appliance_clients_dir }} /run/chrony
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes

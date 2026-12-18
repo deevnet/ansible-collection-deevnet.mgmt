@@ -257,6 +257,17 @@
   roles:
     - tenant_downloads
 
+# The GPS time server's console (ADR-0059): deevnet-ntp-appliance on the
+# stratum 1, with its site certificate. A Pi built from the pi-ntp image; the
+# time service is the image's, and this play only adds the console. The
+# release must be staged on the Builder first (make stage in its repository).
+- name: Configure the NTP appliance's console
+  hosts: ntp_appliances
+  become: true
+  tags: [ntp-appliance]
+  roles:
+    - ntp_appliance
+
 # The service proxy (ADR-0036, CHG-0046): HTTPS on 443 for every tenant-facing
 # service on a service VM, by name. LAST, after every service it fronts: each
 # of those moves to loopback in its own play above, and the proxy cannot bind

@@ -1,0 +1,7 @@
+---
+- name: restart ntp appliance
+  ansible.builtin.systemd:
+    name: deevnet-ntp-appliance.service
+    state: restarted
+    daemon_reload: true
+  become: true

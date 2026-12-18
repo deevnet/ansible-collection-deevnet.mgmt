@@ -1,0 +1,32 @@
+---
+# The GPS time server's console (ADR-0059): deevnet-ntp-appliance, its root
+# timer for the client list, and its site certificate. The time service itself
+# (chrony, gpsd) is the pi-ntp image's; this role only reads it.
+
+# The release to run. It must be staged on the control node first:
+#   make -C deevnet-ntp-appliance stage VERSION=<this>
+ntp_appliance_version: v0.1.0
+ntp_appliance_arch: arm64
+# The Builder's artifact tree (ADR-0059 §7): the binary and its .sha256, as
+# CI published them. The role checks one against the other and copies the
+# binary; the appliance downloads nothing.
+ntp_appliance_stage_dir: /srv/deevnet-http/binaries/deevnet-ntp-appliance
+ntp_appliance_file: "deevnet-ntp-appliance-{{ ntp_appliance_version }}-linux-{{ ntp_appliance_arch }}"
+
+ntp_appliance_user: deevnet-ntp
+ntp_appliance_bin: /usr/local/bin/deevnet-ntp-appliance
+ntp_appliance_tls_dir: /etc/deevnet-ntp-appliance/tls
+ntp_appliance_state_dir: /var/lib/deevnet-ntp-appliance
+ntp_appliance_clients_dir: /run/deevnet-ntp-appliance
+
+ntp_appliance_listen: ":443"
+# The name chrony gives the pulse's reference clock (pi-ntp's gps-pps.conf).
+ntp_appliance_pulse: PPS
+
+# The console's names: what the operator dials, then the alias, then the host.
+ntp_appliance_domain: "{{ deevnet_substrate | default('') }}.{{ deevnet_root_domain | default('') }}"
+ntp_appliance_tls_common_name: "stratum1.{{ ntp_appliance_domain }}"
+ntp_appliance_tls_alt_names:
+  - "ntp1.{{ ntp_appliance_domain }}"
+  - "{{ inventory_hostname }}.{{ ntp_appliance_domain }}"
+ntp_appliance_tls_renew_before: 5184000
