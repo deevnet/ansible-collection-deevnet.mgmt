@@ -8,7 +8,7 @@
 # with, and every key OpenBao uses, which it imports (ADR-0042 §4).
 
 openbao_image_name: "quay.io/openbao/openbao"
-openbao_image_tag: "2.7.3"
+openbao_image_tag: "2.7.4"
 openbao_tarball: "openbao/openbao-{{ openbao_image_tag }}.tar"
 openbao_container_name: openbao
 
