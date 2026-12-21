@@ -5,9 +5,10 @@
 # hosted tenant state, not the source of truth (ADR-0012), so it has no
 # published port - only the API reaches it, over a private podman network.
 
-# Built and staged by the deevnet-provisioning-api repository's `make stage`. Bump the
-# version here when a new one is staged.
-deevnet_api_version: "v0.30.0"
+# Built, staged and pinned here by the deevnet-provisioning-api repository's
+# `make release`, which opens the pull request that raises this and deploys it
+# once merged. Not raised by hand.
+deevnet_api_version: "v0.33.0"
 deevnet_api_image: "localhost/deevnet-api:{{ deevnet_api_version }}"
 deevnet_api_tarball: "deevnet-api/deevnet-api-{{ deevnet_api_version }}.tar"
 deevnet_api_container_name: deevnet-api
