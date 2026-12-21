@@ -15,7 +15,7 @@
 # tenant; no flag turns them off (CHG-0070, Step 1). Loopback plus vmauth's
 # fixed routes are what keep tenants from them. Never publish a port here.
 
-metrics_store_version: "v1.156.0"
+metrics_store_version: "v1.158.0"
 metrics_store_vmstorage_image: "docker.io/victoriametrics/vmstorage:{{ metrics_store_version }}-cluster"
 metrics_store_vmstorage_tarball: "vmstorage/vmstorage-{{ metrics_store_version }}-cluster.tar"
 metrics_store_vminsert_image: "docker.io/victoriametrics/vminsert:{{ metrics_store_version }}-cluster"

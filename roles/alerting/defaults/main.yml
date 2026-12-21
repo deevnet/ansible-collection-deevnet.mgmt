@@ -21,7 +21,7 @@ alerting_writer_group: deevnet-logwriter
 
 # Versions (CHG-0071, Step 1). vmalert is the metrics store's release; it runs
 # as a binary taken from its image, one process per tenant.
-alerting_vmalert_version: v1.156.0
+alerting_vmalert_version: v1.158.0
 alerting_vmalert_image: "docker.io/victoriametrics/vmalert:{{ alerting_vmalert_version }}"
 alerting_vmalert_tarball: "vmalert/vmalert-{{ alerting_vmalert_version }}.tar"
 alerting_vmalert_binary: /usr/local/bin/vmalert
