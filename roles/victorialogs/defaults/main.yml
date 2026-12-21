@@ -146,7 +146,8 @@ victorialogs_writer_purge_timeout: 120
 # node like the images.
 victorialogs_writer_binary_store: /srv/deevnet-http/binaries/deevnet-log-user
 # Pinned to the file -latest pointed at when pinned; staging a new one does not
-# change what is deployed until this does.
+# change what is deployed until this does. The API repository's `make release`
+# raises it with the API, to the same tag.
 victorialogs_writer_binary: deevnet-log-user-v0.33.0
 
 # The API's public key, and the address it may use it from. Empty means the
