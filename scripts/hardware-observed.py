@@ -162,13 +162,17 @@ def parse_disk(device, text, key):
 
 
 def observe(raw, key, date):
-    drives, boards, problems, read = {}, {}, [], set()
+    drives, boards, problems, read, unread = {}, {}, [], set(), set()
     for host, h in sorted(raw["hosts"].items()):
         if h.get("status") != "ok":
             problems.append(f"{host}: {h.get('status')}")
             continue
-        read.add(host)
-        for name, text in sections(h.get("stdout", "")):
+        secs = sections(h.get("stdout", ""))
+        # With no smartctl, none of the host's drives was read: it counts as a
+        # host not read, so its drives are carried over rather than missing.
+        if not any(name == "nosmart" for name, _ in secs):
+            read.add(host)
+        for name, text in secs:
             if name == "board":
                 boards[host] = parse_board(text)
             elif name == "nosmart":
@@ -177,21 +181,27 @@ def observe(raw, key, date):
                 d, err = parse_disk(name[5:], text, key)
                 if err:
                     problems.append(f"{host}: {err}")
+                    unread.add((host, name[5:]))
                     continue
                 d["host"] = host
                 d["read"] = date
                 ident = d.pop("id") or f"{host}:{d['device']}"
                 drives[ident] = d
-    return {"drives": drives, "boards": boards}, problems, read
+    return {"drives": drives, "boards": boards}, problems, read, unread
 
 
-def carry_over(observed, old, read):
+def carry_over(observed, old, read, unread=frozenset()):
     """A host not read this run keeps what was last read from it, with its old
-    date, so a host that is down never makes its drives look missing."""
+    date, so a host that is down never makes its drives look missing. So does a
+    drive whose read failed this run on a host that answered (smartctl gave no
+    model or no JSON): matched by the host and the device it was last read on,
+    so a device that never reads, such as a USB stick, hides only itself."""
     if not old:
         return
     for i, d in (old.get("drives") or {}).items():
-        if d.get("host") not in read and i not in observed["drives"]:
+        if i in observed["drives"]:
+            continue
+        if d.get("host") not in read or (d.get("host"), d.get("device")) in unread:
             observed["drives"][i] = d
     for host, b in (old.get("boards") or {}).items():
         if host not in read and host not in observed["boards"]:
@@ -344,9 +354,9 @@ def main():
     if len(key) < 32:
         sys.exit("hardware: HWID_KEY is missing or too short (vault_hardware_id_key); refusing to name drives")
     raw = json.load(sys.stdin)
-    observed, problems, read = observe(raw, key.encode(), a.date)
+    observed, problems, read, unread = observe(raw, key.encode(), a.date)
     old = on_main(a.docs)
-    carry_over(observed, old, read)
+    carry_over(observed, old, read, unread)
     text = dump(observed)
     with open(a.out, "w") as f:
         f.write(text)
