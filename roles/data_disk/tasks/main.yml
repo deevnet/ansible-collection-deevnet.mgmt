@@ -12,17 +12,15 @@
   become: true
   block:
 
-    # Resolved by serial, not by device name. Both by-id aliases PVE can expose
-    # (scsi-0QEMU_... and scsi-SQEMU_...) point at the same disk, so resolve the
-    # symlinks and dedupe rather than counting links.
+    # Resolved by serial, not by device name, from the disk's own SCSI serial
+    # (lsblk's SERIAL). Not from /dev/disk/by-id: current udev names a QEMU
+    # disk there by its device identifier (scsi-0QEMU_QEMU_HARDDISK_drive-scsi1),
+    # not by the serial PVE sets, so a by-id match finds nothing (CHG-0128).
     - name: Resolve the data disk by serial {{ data_disk_serial }}
       ansible.builtin.shell:
         cmd: |
           set -o pipefail
-          for link in /dev/disk/by-id/*{{ data_disk_serial }}*; do
-            [ -e "$link" ] || continue
-            readlink -f "$link"
-          done | sort -u
+          lsblk -dnpo NAME,SERIAL | awk -v s={{ data_disk_serial | quote }} '$2 == s { print $1 }' | sort -u
         executable: /bin/bash
       register: _data_disk_found
       changed_when: false
