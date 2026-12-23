@@ -8,7 +8,7 @@
 # Built, staged and pinned here by the deevnet-provisioning-api repository's
 # `make release`, which opens the pull request that raises this and deploys it
 # once merged. Not raised by hand.
-deevnet_api_version: "v0.33.0"
+deevnet_api_version: "v0.34.0"
 deevnet_api_image: "localhost/deevnet-api:{{ deevnet_api_version }}"
 deevnet_api_tarball: "deevnet-api/deevnet-api-{{ deevnet_api_version }}.tar"
 deevnet_api_container_name: deevnet-api
