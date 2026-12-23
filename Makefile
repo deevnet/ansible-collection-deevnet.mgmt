@@ -236,7 +236,8 @@ bao-status: install-dev
 
 bao-open: install-dev
 	@$(BAO_PLAY) playbooks/openbao-session.yml -e openbao_session_action=open \
-	  $(if $(WITHOUT_VAULT),-e openbao_session_without_vault=true)
+	  $(if $(WITHOUT_VAULT),-e openbao_session_without_vault=true) \
+	  $(if $(SHARE_COMMAND),-e "openbao_session_share_command='$(SHARE_COMMAND)'")
 
 bao-close: install-dev
 	@$(BAO_PLAY) playbooks/openbao-session.yml -e openbao_session_action=close
