@@ -22,7 +22,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PKI_DIR="${DEEVNET_PKI_DIR:-$(cd "$HERE/../../.." && pwd)/ansible-inventory-deevnet/pki}"
+PKI_DIR="${DEEVNET_PKI_DIR:-$(cd "$HERE/../../.." && pwd)/ansible-inventory-deevnet.mobile/pki}"
 ROOT_CERT="$PKI_DIR/deevnet-root-ca.pem"
 
 die() { echo "deevnet-pki-transfer.sh: $*" >&2; exit 1; }

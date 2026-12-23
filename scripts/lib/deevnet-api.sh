@@ -12,7 +12,7 @@ DOWNLOADS="${DEEVNET_DOWNLOADS:-https://downloads.mobile.deevnet.net}"
 # The Deevnet Root CA (ADR-0031), under the name a tenant keeps it as too.
 SITE_CA_URL="${DEEVNET_SITE_CA_URL:-$DOWNLOADS/deevnet-root-ca.pem}"
 STATE_BUCKET="${DEEVNET_STATE_BUCKET:-tf-state}"
-CA="${DEEVNET_API_CACERT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/ansible-inventory-deevnet/pki/deevnet-root-ca.pem}"
+CA="${DEEVNET_API_CACERT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/ansible-inventory-deevnet.mobile/pki/deevnet-root-ca.pem}"
 
 die() { echo "$*" >&2; exit 2; }
 

@@ -77,7 +77,7 @@ Roles map to ADRs in `deevnet-docs`: `site_cert` (ADR-0031, ADR-0030 §5-§8), `
 Run `make help` for build targets. Note this collection splits install into
 `install-dev` (project-local) and `install-user` (user-level) — there is no plain
 `make install`. The playbook requires the external inventory at
-`../ansible-inventory-deevnet/dvntm` (see `ansible.cfg`).
+`../ansible-inventory-deevnet.mobile/mobile` (see `ansible.cfg`).
 
 ## Variable Conventions
 

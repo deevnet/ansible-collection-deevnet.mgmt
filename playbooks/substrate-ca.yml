@@ -2,9 +2,9 @@
 # per site, and again to rotate it, on the control node with the inventory's
 # vaults DECRYPTED:
 #
-#   cd ../ansible-inventory-deevnet && make unvault
+#   cd ../ansible-inventory-deevnet.mobile && make unvault
 #   ansible-playbook playbooks/substrate-ca.yml
-#   cd ../ansible-inventory-deevnet && make vault && git add -A && git commit && git push
+#   cd ../ansible-inventory-deevnet.mobile && make vault && git add -A && git commit && git push
 #
 # The key is generated here, where it lives (Certificates standard 5.2), and
 # appended to <inventory>/group_vars/all/vault.yml. Only the request leaves:
