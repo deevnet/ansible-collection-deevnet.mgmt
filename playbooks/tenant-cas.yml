@@ -2,9 +2,9 @@
 # CHG-0036). Run once, on the control node, with the inventory's vaults
 # DECRYPTED:
 #
-#   cd ../ansible-inventory-deevnet && make unvault
+#   cd ../ansible-inventory-deevnet.mobile && make unvault
 #   ansible-playbook playbooks/tenant-cas.yml
-#   cd ../ansible-inventory-deevnet && make vault && git add -A && git commit && git push
+#   cd ../ansible-inventory-deevnet.mobile && make vault && git add -A && git commit && git push
 #
 # The Tenant Service CA's and Tenant Device CA's first keys were generated
 # inside OpenBao and cannot leave it, so a rebuilt OpenBao would lose them.

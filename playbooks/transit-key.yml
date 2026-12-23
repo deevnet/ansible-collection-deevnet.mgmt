@@ -2,9 +2,9 @@
 # outside OpenBao (ADR-0042 §4, CHG-0036). Run once, on the control node, with
 # the inventory's vaults DECRYPTED:
 #
-#   cd ../ansible-inventory-deevnet && make unvault
+#   cd ../ansible-inventory-deevnet.mobile && make unvault
 #   ansible-playbook playbooks/transit-key.yml
-#   cd ../ansible-inventory-deevnet && make vault && git add -A && git commit && git push
+#   cd ../ansible-inventory-deevnet.mobile && make vault && git add -A && git commit && git push
 #
 # 32 random bytes, base64, appended to the openbao group's vault as
 # vault_openbao_transit_key. The openbao role imports it under
