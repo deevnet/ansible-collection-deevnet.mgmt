@@ -10,7 +10,10 @@
 #   status  sealed or open, and the seal type
 #
 # Shares are read from the terminal without echo and sent straight to
-# OpenBao; none is logged or written anywhere.
+# OpenBao; none is logged or written anywhere. With
+# openbao_session_share_command, the one share is printed by that command
+# instead: the session broker's (ADR-0060 §2), which gives it only to the
+# play it runs itself.
 
 - name: Fail on an action this play does not know
   ansible.builtin.assert:
@@ -62,12 +65,26 @@
       no_log: true
 
     - name: Ask for a share
-      when: openbao_session_before.json.sealed
+      when:
+        - openbao_session_before.json.sealed
+        - (openbao_session_share_command | default('') | length == 0) or (openbao_session_without_vault | default(false) | bool)
       ansible.builtin.pause:
         prompt: "Unseal share {{ item }} (not echoed)"
         echo: false
       loop: "{{ range(1, 3 if (openbao_session_without_vault | default(false) | bool) else 2) | list }}"
       register: openbao_session_typed
+      no_log: true
+
+    # After the prompt task, whose skipped result would otherwise replace it.
+    - name: Get the share from the session broker
+      when:
+        - openbao_session_before.json.sealed
+        - openbao_session_share_command | default('') | length > 0
+        - not (openbao_session_without_vault | default(false) | bool)
+      ansible.builtin.set_fact:
+        openbao_session_typed:
+          results:
+            - user_input: "{{ lookup('ansible.builtin.pipe', openbao_session_share_command) }}"
       no_log: true
 
     - name: Unseal
