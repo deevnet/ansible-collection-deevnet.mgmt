@@ -1,0 +1,17 @@
+---
+# The work-session SSH key on every Linux host a_autoprov reaches (ADR-0060
+# §2): the management-plane VMs, the hypervisors, the Pis and the Builder.
+# Network devices are not Linux and stay with a_autoprov's own key.
+#
+# Usage (at the terminal or from a work session; no vault needed):
+#   make session-key
+#   ansible-playbook playbooks/session-key.yml --limit dv02hyp003p01
+#
+# A Pi that is switched off is reported unreachable and picked up next run.
+
+- name: Authorize the work-session key
+  hosts: "management_plane:hypervisors:pis:oob_management:!inactive"
+  become: true
+  gather_facts: false
+  roles:
+    - session_key

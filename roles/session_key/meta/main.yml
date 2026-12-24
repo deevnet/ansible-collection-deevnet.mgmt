@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: session_key
+  description: The work-session SSH key authorized for a_autoprov on every host it reaches (ADR-0060)
+  license: MIT
+  min_ansible_version: "2.14"
+dependencies: []

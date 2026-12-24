@@ -1,0 +1,19 @@
+---
+- name: Authorize the work-session key
+  ansible.posix.authorized_key:
+    user: "{{ session_key_user }}"
+    key: "{{ session_key_public }}"
+    # Only from a work session, and only for SSH: no forwarding of any kind.
+    key_options: "no-agent-forwarding,no-port-forwarding,no-X11-forwarding"
+    exclusive: false
+    state: present
+  when: session_key_public | length > 0
+
+- name: Remove retired work-session keys
+  ansible.posix.authorized_key:
+    user: "{{ session_key_user }}"
+    key: "{{ item }}"
+    state: absent
+  loop: "{{ session_key_retired }}"
+  loop_control:
+    label: "{{ item.split()[-1] if item.split() | length > 2 else 'key' }}"
