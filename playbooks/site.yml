@@ -49,6 +49,16 @@
         label: "{{ item.mount }} ({{ item.serial }})"
       when: mgmt_vm.hypervisor is defined
 
+# A new VM gets the work-session key beside a_autoprov's own (ADR-0060 §2);
+# playbooks/session-key.yml covers the hosts this playbook does not build.
+- name: Authorize the work-session key
+  hosts: management_plane
+  become: true
+  gather_facts: false
+  tags: [session_key]
+  roles:
+    - session_key
+
 # Every management-plane VM trusts the site root at the OS level (ADR-0030 §7),
 # before any service on it dials another. The role is deevnet.builder's, so the
 # Builder, the hypervisors and these VMs install it the same way.

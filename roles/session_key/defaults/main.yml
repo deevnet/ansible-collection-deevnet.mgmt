@@ -1,0 +1,16 @@
+---
+# session_key - the work-session SSH key, authorized for a_autoprov
+# (ADR-0060 §2). The session broker on the Builder holds its private half,
+# sealed to the TPM, and loads it into its own SSH agent only while a work
+# session opened from Slack is open. A key beside a_autoprov's own: the
+# existing key is never touched.
+
+# The account it is authorized for.
+session_key_user: a_autoprov
+
+# The public half, from the inventory (deevnet_session_ssh_key in
+# group_vars/all/main.yml). Empty: nothing is added.
+session_key_public: "{{ deevnet_session_ssh_key | default('') }}"
+
+# Public halves taken out of use, after the key is replaced: removed.
+session_key_retired: "{{ deevnet_session_ssh_keys_retired | default([]) }}"
