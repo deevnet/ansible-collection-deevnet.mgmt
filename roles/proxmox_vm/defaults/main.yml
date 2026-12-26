@@ -115,12 +115,11 @@ proxmox_vm_data_disk: "{{ mgmt_vm.data_disk | default({}) }}"
 proxmox_vm_extra_disks: "{{ mgmt_vm.extra_disks | default([]) }}"
 
 # USB devices on the hypervisor passed through to the VM - a backup drive, say.
-# Each is a PVE resource mapping this role creates, then a usbN entry on the VM:
+# Each is a usbN entry on the VM, naming the device by vendor and product:
 #
 #   mgmt_vm:
 #     usb:
 #       - slot: usb0
-#         mapping: deevnet-backup   # the mapping's name in PVE
 #         id: "13fe:6300"           # vendor:product, as lsusb prints it
 #         usb3: true                # the default; false for a USB 2 controller
 #
@@ -130,7 +129,8 @@ proxmox_vm_extra_disks: "{{ mgmt_vm.extra_disks | default([]) }}"
 #
 # By vendor and product, so a replacement of the same model needs nothing, and
 # the device may be absent: the VM starts without it and takes it when it is
-# plugged in. See tasks/usb.yml for why a mapping and not a raw host device.
+# plugged in. See tasks/usb.yml for why this is never a PVE resource mapping,
+# which stops the VM from starting when the device is absent.
 proxmox_vm_usb: "{{ mgmt_vm.usb | default([]) }}"
 
 # The serial is what makes the disk findable from inside the guest. Without it
@@ -237,7 +237,7 @@ proxmox_vm_api_token_secret: "{{ hostvars[proxmox_vm_hypervisor].proxmox_token_s
 # trusts the root at the OS level, and proxmoxer verifies through it.
 proxmox_vm_api_validate_certs: "{{ site_verify_proxmox | default(false) }}"
 
-# For the calls community.general has no module for (tasks/usb.yml).
+# For the calls community.general has no module for (tasks/pxe.yml).
 proxmox_vm_api_url: "https://{{ proxmox_vm_api_host }}:8006/api2/json"
 proxmox_vm_api_auth: "PVEAPIToken={{ proxmox_vm_api_token_id }}={{ proxmox_vm_api_token_secret }}"
 
